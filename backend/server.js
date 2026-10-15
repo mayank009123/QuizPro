@@ -5,7 +5,9 @@ import dotenv from "dotenv";
 import mysql from "mysql2/promise";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
-
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 dotenv.config();
 
 const app = express();
@@ -90,17 +92,24 @@ function authRateLimit(req, res, next) {
    DATABASE
 ========================================================= */
 
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
 const db = mysql.createPool({
   host: process.env.DB_HOST,
   user: process.env.DB_USER,
   password: process.env.DB_PASSWORD,
   database: process.env.DB_NAME,
   port: Number(process.env.DB_PORT) || 3306,
+  ssl: {
+    ca: fs.readFileSync(path.join(__dirname, "ca.pem"), "utf8"),
+    rejectUnauthorized: true,
+  },
   waitForConnections: true,
   connectionLimit: 10,
   queueLimit: 0,
 });
-
 /* =========================================================
    TEST DATABASE CONNECTION
 ========================================================= */

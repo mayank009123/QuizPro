@@ -17,15 +17,6 @@ function Footer() {
         </Link>
         <small>© {new Date().getFullYear()} QuizPro. All rights reserved.</small>
       </div>
-
-      {/* Easter egg: an invisible, keyboard-accessible hotspot at the footer's bottom-right. */}
-      <Link
-        to="/about-us"
-        state={{ fromAboutLink: true }}
-        className="footer-easter-egg"
-        aria-label="Discover the QuizPro team"
-        title=""
-      />
     </footer>
   );
 }
