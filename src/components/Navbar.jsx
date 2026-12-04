@@ -1,12 +1,15 @@
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useEffect, useState } from "react";
 import quizProLogo from "../assets/project-logo.png";
+import { API_URL } from "../utils/api";
+import { apiFetch } from "../utils/http";
 
 function Navbar() {
   const location = useLocation();
   const navigate = useNavigate();
 
   const [user, setUser] = useState(null);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
   const [darkMode, setDarkMode] = useState(() => {
     return localStorage.getItem("quizProTheme") === "dark";
   });
@@ -35,21 +38,30 @@ function Navbar() {
     }
   }, [darkMode]);
 
-  const token = sessionStorage.getItem("quizProToken");
-  const isLoggedIn = !!token && !!user;
+  const isLoggedIn = !!user;
   const isAdmin = isLoggedIn && user.role === "admin";
   const isQuizPage = location.pathname.startsWith("/quiz/");
 
   const isActive = (path) => location.pathname === path;
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
     const confirmLogout = window.confirm("Are you sure you want to logout?");
 
     if (!confirmLogout) return;
 
+    try {
+      await apiFetch(`${API_URL}/auth/logout`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+      });
+    } catch {
+      // Ignore network errors so the user is always safely logged out locally
+    }
+
     sessionStorage.removeItem("quizProToken");
     sessionStorage.removeItem("quizProUser");
-    localStorage.removeItem("token");
     localStorage.removeItem("user");
 
     setUser(null);
@@ -126,8 +138,16 @@ function Navbar() {
      ADMIN — SIDEBAR ONLY
      ===================================================== */
   if (isAdmin) {
-    return (
+
+  return (
+    <div
+      className={`admin-sidebar-wrapper ${sidebarOpen ? "open" : "closed"}`}
+      onMouseEnter={() => setSidebarOpen(true)}
+      onMouseLeave={() => setSidebarOpen(false)}
+    >
+      <div className="sidebar-hover-zone" />
       <aside className="sidebar">
+    
         <div className="sidebar-top">
           <Link to="/admin" className="sidebar-logo">
             <img
@@ -212,6 +232,7 @@ function Navbar() {
           </button>
         </div>
       </aside>
+    </div>
     );
   }
 

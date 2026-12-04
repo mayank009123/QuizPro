@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { API_URL } from "../utils/api";
 import {
   addCategory,
   addQuestion,
@@ -13,11 +14,13 @@ import {
   updateQuiz,
 } from "../utils/questionManager";
 import "./AdminQuestions.css";
+import { apiFetch } from "../utils/http";
 
 const EMPTY_QUESTION = {
   question: "",
   options: ["", "", "", ""],
   answer: "",
+  difficulty: "medium",
 };
 
 function AdminQuestions() {
@@ -59,6 +62,18 @@ function AdminQuestions() {
 
   const [success, setSuccess] =
     useState("");
+
+  const [aiCategories, setAiCategories] = useState([]);
+  const [aiTopics, setAiTopics] = useState([]);
+  const [aiCategoryId, setAiCategoryId] = useState("");
+  const [aiTopicId, setAiTopicId] = useState("");
+  const [aiDifficulty, setAiDifficulty] = useState("easy");
+  const [aiCount, setAiCount] = useState(5);
+  const [pendingAiQuestions, setPendingAiQuestions] = useState(() => {
+    try { return JSON.parse(sessionStorage.getItem("quizProAiReviewQueue") || "[]"); } catch { return []; }
+  });
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiGenerating, setAiGenerating] = useState(false);
 
   /* =====================================================
      CONTENT
@@ -203,6 +218,154 @@ function AdminQuestions() {
     setSelectedQuiz(quiz);
     setSearchTerm("");
   };
+
+  const aiApiRequest = async (path, options = {}) => {
+    const baseUrl = API_URL.replace(/\/api\/?$/, "");
+    const response = await apiFetch(`${baseUrl}${path}`, {
+      ...options,
+      headers: {
+        "Content-Type": "application/json",
+        ...(options.headers || {}),
+      },
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.message || "AI question-bank request failed.");
+    return data;
+  };
+
+  const loadAiCatalog = async () => {
+    const categoryRows = await aiApiRequest("/api/categories");
+    setAiCategories(categoryRows);
+    const category = categoryRows.find((item) => String(item.id) === String(aiCategoryId)) || categoryRows[0];
+    if (!category) {
+      setAiTopics([]);
+      setAiCategoryId("");
+      setAiTopicId("");
+      return;
+    }
+    setAiCategoryId(String(category.id));
+    const topicRows = await aiApiRequest(`/api/topics/${category.id}`);
+    setAiTopics(topicRows);
+    const topic = topicRows.find((item) => String(item.id) === String(aiTopicId)) || topicRows[0];
+    setAiTopicId(topic ? String(topic.id) : "");
+  };
+
+  const saveAiReviewQueue = (questions) => {
+    setPendingAiQuestions(questions);
+    sessionStorage.setItem("quizProAiReviewQueue", JSON.stringify(questions));
+  };
+
+  const loadPendingAiQuestions = () => {
+    setAiLoading(true);
+    try {
+      const saved = JSON.parse(sessionStorage.getItem("quizProAiReviewQueue") || "[]");
+      setPendingAiQuestions(Array.isArray(saved) ? saved : []);
+    } catch {
+      saveAiReviewQueue([]);
+    } finally {
+      setAiLoading(false);
+    }
+  };
+
+  const handleAiCategoryChange = async (categoryId) => {
+    setAiCategoryId(categoryId);
+    setAiTopicId("");
+    setAiTopics([]);
+    if (!categoryId) return;
+    try {
+      const rows = await aiApiRequest(`/api/topics/${categoryId}`);
+      setAiTopics(rows);
+      setAiTopicId(rows[0] ? String(rows[0].id) : "");
+    } catch (loadError) {
+      setError(loadError.message);
+    }
+  };
+
+  const handleGenerateAiQuestions = async (event) => {
+    event.preventDefault();
+    clearMessages();
+    if (!aiTopicId) {
+      setError("Select a category and topic first.");
+      return;
+    }
+    setAiGenerating(true);
+    try {
+      const current = JSON.parse(sessionStorage.getItem("quizProAiReviewQueue") || "[]");
+      const existingQuestions = current.map((item) => item.question).filter(Boolean);
+
+      const data = await aiApiRequest("/api/admin/ai/generate-questions", {
+        method: "POST",
+        body: JSON.stringify({
+          topic_id: Number(aiTopicId),
+          difficulty: aiDifficulty,
+          count: Number(aiCount),
+          existing_questions: existingQuestions,
+        }),
+      });
+      const freshCurrent = JSON.parse(sessionStorage.getItem("quizProAiReviewQueue") || "[]");
+      const existingKeys = new Set(freshCurrent.map((item) => `${item.topic_id}:${item.question.toLowerCase().trim()}`));
+      const additions = (data.questions || []).filter((item) => !existingKeys.has(`${item.topic_id}:${item.question.toLowerCase().trim()}`));
+      saveAiReviewQueue([...freshCurrent, ...additions]);
+      showSuccess(data.message || `${additions.length} question(s) added to the temporary review queue.`);
+    } catch (generateError) {
+      setError(generateError.message);
+    } finally {
+      setAiGenerating(false);
+    }
+  };
+
+  const handleReviewAiQuestion = async (questionId, action) => {
+    clearMessages();
+    const selected = pendingAiQuestions.find((item) => String(item.temp_id) === String(questionId));
+    if (!selected) return;
+    try {
+      if (action === "approve") {
+        const data = await aiApiRequest("/api/admin/ai/approve-questions", {
+          method: "POST",
+          body: JSON.stringify({ questions: [selected] }),
+        });
+        showSuccess(data.message || "Question approved and added to the bank.");
+        await loadContent();
+      } else {
+        showSuccess("Question rejected and removed from the temporary review queue.");
+      }
+      saveAiReviewQueue(pendingAiQuestions.filter((item) => String(item.temp_id) !== String(questionId)));
+    } catch (reviewError) {
+      setError(reviewError.message);
+    }
+  };
+
+  const handleApproveAllAiQuestions = async () => {
+    if (!pendingAiQuestions.length) return;
+    if (!window.confirm(`Approve all ${pendingAiQuestions.length} remaining questions and add them to the database?`)) return;
+    clearMessages();
+    try {
+      const data = await aiApiRequest("/api/admin/ai/approve-questions", {
+        method: "POST",
+        body: JSON.stringify({ questions: pendingAiQuestions }),
+      });
+      saveAiReviewQueue([]);
+      await loadContent();
+      showSuccess(data.message || "All questions approved.");
+    } catch (reviewError) {
+      setError(reviewError.message);
+    }
+  };
+
+  const handleRejectAllAiQuestions = () => {
+    if (!pendingAiQuestions.length) return;
+    if (!window.confirm(`Reject all ${pendingAiQuestions.length} remaining questions? They will be removed from this temporary queue and will not be saved to MySQL.`)) return;
+    saveAiReviewQueue([]);
+    showSuccess("All remaining questions rejected and removed from the temporary queue.");
+  };
+
+  useEffect(() => {
+    if (activeTab === "ai-review") {
+      loadAiCatalog().catch((loadError) => setError(loadError.message));
+      loadPendingAiQuestions();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTab]);
 
   /* =====================================================
      CATEGORY MANAGEMENT
@@ -504,6 +667,8 @@ function AdminQuestions() {
       ],
       answer:
         question.answer,
+      difficulty:
+        question.difficulty || "medium",
     });
 
     setEditingItem(question);
@@ -704,15 +869,46 @@ function AdminQuestions() {
         </button>
       </div>
 
-      {error && (
-        <div className="admin-question-message error">
-          {error}
-        </div>
-      )}
+      {/* =================================================
+          FLOATING TOAST NOTIFICATIONS
+         ================================================= */}
+      {(success || error) && (
+        <div className="admin-toast-container" role="status" aria-live="polite">
+          {error && (
+            <div className="admin-toast admin-toast-error">
+              <span className="admin-toast-icon">✕</span>
+              <div className="admin-toast-body">
+                <strong>Error</strong>
+                <p>{error}</p>
+              </div>
+              <button
+                type="button"
+                className="admin-toast-close"
+                onClick={() => setError("")}
+                aria-label="Close notification"
+              >
+                ×
+              </button>
+            </div>
+          )}
 
-      {success && (
-        <div className="admin-question-message success">
-          {success}
+          {success && (
+            <div className="admin-toast admin-toast-success">
+              <span className="admin-toast-icon">✓</span>
+              <div className="admin-toast-body">
+                <strong>Success</strong>
+                <p>{success}</p>
+              </div>
+              <button
+                type="button"
+                className="admin-toast-close"
+                onClick={() => setSuccess("")}
+                aria-label="Close notification"
+              >
+                ×
+              </button>
+            </div>
+          )}
         </div>
       )}
 
@@ -810,7 +1006,122 @@ function AdminQuestions() {
             )}
           </span>
         </button>
+
+        <button
+          type="button"
+          className={activeTab === "ai-review" ? "active" : ""}
+          onClick={() => {
+            clearMessages();
+            setActiveTab("ai-review");
+          }}
+        >
+          AI Question Review
+          <span>{pendingAiQuestions.length}</span>
+        </button>
       </div>
+
+      {/* =================================================
+          AI QUESTION REVIEW TAB
+         ================================================= */}
+      {activeTab === "ai-review" && (
+        <section className="question-manager-panel">
+          <div className="question-manager-toolbar">
+            <div>
+              <h2>AI Question Bank</h2>
+              <p>Generate questions with AI, then approve them before they become available in quizzes.</p>
+            </div>
+            <button type="button" className="manager-edit-btn" onClick={loadPendingAiQuestions} disabled={aiLoading}>
+              Refresh Question List
+            </button>
+          </div>
+
+          <form onSubmit={handleGenerateAiQuestions} className="question-filters" style={{ alignItems: "end", marginBottom: 24 }}>
+            <label>
+              Category
+              <select value={aiCategoryId} onChange={(event) => handleAiCategoryChange(event.target.value)}>
+                <option value="">Select category</option>
+                {aiCategories.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+              </select>
+            </label>
+            <label>
+              Topic
+              <select value={aiTopicId} onChange={(event) => setAiTopicId(event.target.value)} disabled={!aiCategoryId}>
+                <option value="">Select topic</option>
+                {aiTopics.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+              </select>
+            </label>
+            <label>
+              Difficulty
+              <select value={aiDifficulty} onChange={(event) => setAiDifficulty(event.target.value)}>
+                <option value="easy">Easy</option>
+                <option value="medium">Medium</option>
+                <option value="hard">Hard</option>
+              </select>
+            </label>
+            <label>
+              Questions per batch (1–10)
+              <select value={aiCount} onChange={(event) => setAiCount(Number(event.target.value))}>
+                {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((count) => <option key={count} value={count}>{count}</option>)}
+              </select>
+            </label>
+            <button type="submit" className="admin-primary-btn" disabled={aiGenerating || !aiTopicId}>
+              {aiGenerating ? "Generating with AI..." : "Generate Questions"}
+            </button>
+          </form>
+
+          <div className="question-manager-toolbar">
+            <div>
+              <h2>Questions to review ({pendingAiQuestions.length})</h2>
+              <p>Only approved questions are included in the adaptive quiz question pool.</p>
+            </div>
+          </div>
+
+          {aiLoading ? (
+            <div className="question-manager-empty"><h3>Loading question list...</h3></div>
+          ) : pendingAiQuestions.length === 0 ? (
+            <div className="question-manager-empty">
+              <div>🤖</div>
+              <h3>No AI questions waiting for review</h3>
+              <p>Generate a batch above. New AI questions stay in this temporary queue until you approve or reject them. Only approved questions are saved to MySQL.</p>
+            </div>
+          ) : (
+            <div className="admin-question-list">
+              {pendingAiQuestions.map((question) => (
+                <article className="admin-question-card" key={question.temp_id}>
+                  <div className="admin-question-top">
+                    <span className="question-number"> {question.difficulty?.toUpperCase()}</span>
+                    <span>{question.category} → {question.topic}</span>
+                  </div>
+                  <h3>{question.question}</h3>
+                  <div className="admin-question-options">
+                    {question.options.map((option, index) => {
+                      const correct = option === question.answer;
+                      return (
+                        <div key={`${question.temp_id}-${index}`} className={correct ? "admin-question-option correct" : "admin-question-option"}>
+                          <span>{String.fromCharCode(65 + index)}</span>
+                          <p>{option}</p>
+                          {correct && <strong>Correct answer</strong>}
+                        </div>
+                      );
+                    })}
+                  </div>
+                  <div className="admin-question-actions" style={{ display: "flex", gap: 10, justifyContent: "flex-end", marginTop: 16 }}>
+                    <button type="button" className="manager-delete-btn" onClick={() => handleReviewAiQuestion(question.temp_id, "reject")}>Reject</button>
+                    <button type="button" className="admin-primary-btn" onClick={() => handleReviewAiQuestion(question.temp_id, "approve")}>Approve & Add to Bank</button>
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
+
+          {pendingAiQuestions.length > 0 && (
+            <div className="admin-question-actions" style={{ display: "flex", gap: 12, justifyContent: "flex-end", flexWrap: "wrap", marginTop: 24, paddingTop: 20, borderTop: "1px solid var(--border-color, #e5e7eb)" }}>
+              <button type="button" className="manager-delete-btn" onClick={handleRejectAllAiQuestions}>Reject All</button>
+              <button type="button" className="admin-primary-btn" onClick={handleApproveAllAiQuestions}>Approve All & Add to Bank</button>
+            </div>
+          )}
+        </section>
+      )}
 
       {/* =================================================
           CATEGORIES TAB
@@ -1640,6 +1951,26 @@ function AdminQuestions() {
                       </div>
                     )
                   )}
+                </div>
+
+                <div className="question-form-group">
+                  <label>
+                    Difficulty
+
+                    <select
+                      value={questionForm.difficulty || "medium"}
+                      onChange={(event) =>
+                        setQuestionForm((current) => ({
+                          ...current,
+                          difficulty: event.target.value,
+                        }))
+                      }
+                    >
+                      <option value="easy">Easy</option>
+                      <option value="medium">Medium</option>
+                      <option value="hard">Hard</option>
+                    </select>
+                  </label>
                 </div>
 
                 <div className="question-form-group">

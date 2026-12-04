@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import "./AdminDashboard.css";
+import { apiFetch } from "../utils/http";
 
 function getStoredUser() {
   const savedUser =
@@ -20,9 +21,6 @@ function getStoredUser() {
       error
     );
 
-    sessionStorage.removeItem(
-      "quizProToken"
-    );
 
     sessionStorage.removeItem(
       "quizProUser"
@@ -49,12 +47,9 @@ function AdminDashboard() {
   const user = getStoredUser();
 
   useEffect(() => {
-    const token =
-      sessionStorage.getItem(
-        "quizProToken"
-      );
+    const hasSession = Boolean(sessionStorage.getItem("quizProUser"));
 
-    if (!token || !user) {
+    if (!hasSession || !user) {
       navigate("/login");
       return;
     }
@@ -64,11 +59,10 @@ function AdminDashboard() {
       return;
     }
 
-    fetch(
+    apiFetch(
       `${API_URL}/admin/dashboard`,
       {
         headers: {
-          Authorization: `Bearer ${token}`,
         },
       }
     )
@@ -81,9 +75,6 @@ function AdminDashboard() {
             response.status === 401 ||
             response.status === 403
           ) {
-            sessionStorage.removeItem(
-              "quizProToken"
-            );
 
             sessionStorage.removeItem(
               "quizProUser"

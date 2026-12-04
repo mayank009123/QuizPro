@@ -1,6 +1,7 @@
 import { API_URL } from "../utils/api";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { apiFetch } from "../utils/http";
 
 function Login() {
   const navigate = useNavigate();
@@ -39,7 +40,7 @@ function Login() {
     setLoading(true);
 
     try {
-      const response = await fetch(
+      const response = await apiFetch(
         `${API_URL}/auth/login`,
         {
           method: "POST",
@@ -66,24 +67,20 @@ function Login() {
         return;
       }
 
-      // ==========================================
-      // SAVE JWT TOKEN
-      // ==========================================
-
-      sessionStorage.setItem(
-        "quizProToken",
-        data.token
-      );
 
       // ==========================================
       // SAVE LOGGED-IN USER
       // ==========================================
 
+      // The server sets the JWT in a host-only HttpOnly cookie.
+      // Keep only display/profile data in this tab's sessionStorage.
+      sessionStorage.removeItem("quizProToken");
       sessionStorage.setItem(
         "quizProUser",
         JSON.stringify(data.user)
       );
-// ==========================================
+
+      // ==========================================
       // REDIRECT BASED ON ROLE
       // ==========================================
 
@@ -108,10 +105,16 @@ function Login() {
     }
   };
 
-  return (
-    <div className="auth-overlay">
+  const handleOverlayClick = (event) => {
+    if (event.target === event.currentTarget) {
+      navigate("/");
+    }
+  };
 
-      <div className="auth-modal">
+  return (
+    <div className="auth-overlay" onClick={handleOverlayClick}>
+
+      <div className="auth-modal" onClick={(event) => event.stopPropagation()}>
 
         <div className="auth-header">
 

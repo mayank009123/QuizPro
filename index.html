@@ -5,6 +5,24 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>QuizPro</title>
+    <!--
+      Local development: assign each fresh tab a unique host-only cookie scope.
+      Open http://localhost:5173 in each new tab; each visit is redirected to
+      a different tab-<random>.localhost hostname.
+    -->
+    <script>
+      (() => {
+        const host = window.location.hostname;
+        if (host !== "localhost" && host !== "127.0.0.1") return;
+
+        const bytes = new Uint8Array(16);
+        window.crypto.getRandomValues(bytes);
+        const tabId = Array.from(bytes, (value) => value.toString(16).padStart(2, "0")).join("");
+        const port = window.location.port ? `:${window.location.port}` : "";
+        const target = `${window.location.protocol}//tab-${tabId}.localhost${port}${window.location.pathname}${window.location.search}${window.location.hash}`;
+        window.location.replace(target);
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

@@ -1,6 +1,7 @@
 import { API_URL } from "../utils/api";
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
+import { apiFetch } from "../utils/http";
 
 function HistoryDetails() {
   const { id } = useParams();
@@ -16,30 +17,35 @@ function HistoryDetails() {
   useEffect(() => {
     const loadDetails = async () => {
       try {
-        const token = sessionStorage.getItem("quizProToken");
+        const hasSession = Boolean(sessionStorage.getItem("quizProUser"));
 
         if (!id) {
           throw new Error("History ID is missing.");
         }
 
-        if (!token) {
-          throw new Error("Login token is missing.");
+        if (!hasSession) {
+          throw new Error("You are not logged in.");
         }
 
         const detailsUrl = isAdminView
           ? `${API_URL}/admin/results/${id}/details`
           : `${API_URL}/results/${id}`;
 
-        const response = await fetch(detailsUrl, {
+        const response = await apiFetch(detailsUrl, {
           method: "GET",
           headers: {
-            Authorization: `Bearer ${token}`,
           },
         });
 
         const responseText = await response.text();
 
         if (!response.ok) {
+          if (response.status === 401 || response.status === 403) {
+            sessionStorage.removeItem("quizProUser");
+            navigate("/login");
+            return;
+          }
+
           let message = `Server returned status ${response.status}.`;
 
           try {
@@ -88,7 +94,7 @@ function HistoryDetails() {
 
   if (loading) {
     return (
-      <main className="history-details-page">
+      <main className={`history-details-page ${isAdminView ? "admin-history-details-page" : ""}` }>
         <div className="history-details-state">
           <div className="history-loading-spinner"></div>
 
@@ -108,7 +114,7 @@ function HistoryDetails() {
 
   if (error) {
     return (
-      <main className="history-details-page">
+      <main className={`history-details-page ${isAdminView ? "admin-history-details-page" : ""}` }>
         <div className="history-details-state">
           <div className="history-error-icon">!</div>
 
@@ -121,7 +127,7 @@ function HistoryDetails() {
             className="history-details-primary-button"
             onClick={() => navigate(backPath)}
           >
-            ← Back to History
+            {isAdminView ? "← Back to All Results" : "← Back to History"}
           </button>
         </div>
       </main>
@@ -136,7 +142,7 @@ function HistoryDetails() {
 
   if (!result) {
     return (
-      <main className="history-details-page">
+      <main className={`history-details-page ${isAdminView ? "admin-history-details-page" : ""}` }>
         <div className="history-details-state">
           <div className="history-error-icon">!</div>
 
@@ -151,7 +157,7 @@ function HistoryDetails() {
             className="history-details-primary-button"
             onClick={() => navigate(backPath)}
           >
-            ← Back to History
+            {isAdminView ? "← Back to All Results" : "← Back to History"}
           </button>
         </div>
       </main>
@@ -271,7 +277,7 @@ function HistoryDetails() {
   ===================================================== */
 
   return (
-    <main className="history-details-page">
+    <main className={`history-details-page ${isAdminView ? "admin-history-details-page" : ""}` }>
 
       {/* =================================================
           HEADER
@@ -284,7 +290,7 @@ function HistoryDetails() {
           className="history-back-link"
           onClick={() => navigate(backPath)}
         >
-          ← Back to History
+          {isAdminView ? "← Back to All Results" : "← Back to History"}
         </button>
 
         <span className="history-details-label">
@@ -698,7 +704,7 @@ function HistoryDetails() {
           className="history-details-primary-button"
           onClick={() => navigate(backPath)}
         >
-          ← Back to History
+          {isAdminView ? "← Back to All Results" : "← Back to History"}
         </button>
 
       </div>

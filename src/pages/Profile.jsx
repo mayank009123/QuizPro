@@ -1,6 +1,7 @@
 import { API_URL } from "../utils/api";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { apiFetch } from "../utils/http";
 
 const Profile = () => {
   const navigate = useNavigate();
@@ -378,15 +379,14 @@ const Profile = () => {
                 setSaving(true);
                 setMessage("");
                 try {
-                  const token = sessionStorage.getItem("quizProToken");
-                  if (!token) {
+                  const hasSession = Boolean(sessionStorage.getItem("quizProUser"));
+                  if (!hasSession) {
                     throw new Error("Your session has expired. Please log in again.");
                   }
-                  const response = await fetch(`${API_URL}/profile`, {
+                  const response = await apiFetch(`${API_URL}/profile`, {
                     method: "PUT",
                     headers: {
                       "Content-Type": "application/json",
-                      Authorization: `Bearer ${token}`,
                     },
                     body: JSON.stringify({
                       user_id: form.user_id,
@@ -401,7 +401,7 @@ const Profile = () => {
                   const updatedUser = {
                     ...user,
                     ...data.user,
-                    role: data.user?.role || user.role,
+                    role: data.user?.role || user?.role || "user",
                   };
                   sessionStorage.setItem("quizProUser", JSON.stringify(updatedUser));
                   setProfileUser(updatedUser);

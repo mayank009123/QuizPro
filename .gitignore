@@ -30,3 +30,8 @@ dist-ssr
 backend/.env
 backend/.env.*
 !backend/.env.example
+
+# Member photos
+src/assets/member1.jpeg
+src/assets/member2.jpeg
+src/assets/member3.jpeg

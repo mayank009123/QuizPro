@@ -21,6 +21,7 @@ import { shuffleArray } from "../utils/quizUtils";
 import QuestionCard from "../components/QuestionCard";
 import QuestionNavigation from "../components/QuestionNavigation";
 import Timer from "../components/Timer";
+import { apiFetch } from "../utils/http";
 
 function Quiz() {
   const { category = "", quiz = "" } = useParams();
@@ -97,11 +98,40 @@ function Quiz() {
           return;
         }
 
-        const shuffled = shuffleArray([...questionBank]);
+        // Ask the backend to select questions using this user's recent
+        // performance for the selected topic. Keep the existing random
+        // selection as a fallback so quizzes remain usable if the adaptive
+        // endpoint is temporarily unavailable.
+        let selectedQuestions = null;
+        const topicId = Number(questionBank[0]?.topic_id);
+        const hasSession = Boolean(sessionStorage.getItem("quizProUser"));
 
-        setQuestions(
-          shuffled.slice(0, Math.min(10, shuffled.length))
-        );
+        if (Number.isInteger(topicId) && topicId > 0 && hasSession) {
+          try {
+            const adaptiveResponse = await apiFetch(
+              `${API_URL}/adaptive-questions/${topicId}`
+            );
+
+            if (adaptiveResponse.ok) {
+              const adaptiveData = await adaptiveResponse.json();
+              if (Array.isArray(adaptiveData.questions) && adaptiveData.questions.length > 0) {
+                selectedQuestions = adaptiveData.questions;
+                console.info("Adaptive quiz selection:", adaptiveData.adaptation);
+              }
+            } else {
+              console.warn("Adaptive selection unavailable; using random questions.");
+            }
+          } catch (adaptiveError) {
+            console.warn("Adaptive selection request failed; using random questions.", adaptiveError);
+          }
+        }
+
+        if (!selectedQuestions) {
+          const shuffled = shuffleArray([...questionBank]);
+          selectedQuestions = shuffled.slice(0, Math.min(10, shuffled.length));
+        }
+
+        if (active) setQuestions(selectedQuestions);
       } catch (error) {
         console.error("Question loading failed:", error);
 
@@ -156,9 +186,9 @@ function Quiz() {
     }
 
     const loggedInUser = getLoggedInUser();
-    const token = sessionStorage.getItem("quizProToken");
+    const hasSession = Boolean(sessionStorage.getItem("quizProUser"));
 
-    if (!loggedInUser || !token) {
+    if (!loggedInUser || !hasSession) {
       alert("Your session has expired. Please log in again.");
       navigate("/login");
       return;
@@ -191,11 +221,10 @@ function Quiz() {
       let response;
 
       try {
-        response = await fetch(`${API_URL}/results`, {
+        response = await apiFetch(`${API_URL}/results`, {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
           },
           body: JSON.stringify({
             topic_id: topicId,

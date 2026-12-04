@@ -1,4 +1,3 @@
-
 import { lazy, Suspense } from "react";
 import { Routes, Route, Navigate, useLocation } from "react-router-dom";
 
@@ -25,6 +24,7 @@ const AdminResults = lazy(() => import("./pages/AdminResults"));
 const AdminUsers = lazy(() => import("./pages/AdminUsers"));
 const AdminUserProfile = lazy(() => import("./pages/AdminUserProfile"));
 const AdminQuestions = lazy(() => import("./pages/AdminQuestions"));
+const AboutUs = lazy(() => import("./pages/AboutUs"));
 
 function AboutUsRoute() {
   const location = useLocation();
@@ -51,6 +51,7 @@ function App() {
         <Routes>
           {/* Public routes */}
           <Route path="/" element={<Home />} />
+          <Route path="/about-us" element={<AboutUsRoute />} />
 
           <Route
             path="/login"
@@ -169,6 +170,17 @@ function App() {
             element={
               <AdminRoute>
                 <AdminResults />
+              </AdminRoute>
+            }
+          />
+
+          {/* Admin-only result details route.
+              HistoryDetails switches to the admin details API when admin=true. */}
+          <Route
+            path="/admin/history/:id"
+            element={
+              <AdminRoute>
+                <HistoryDetails />
               </AdminRoute>
             }
           />

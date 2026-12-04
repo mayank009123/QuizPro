@@ -1,10 +1,9 @@
 import { Navigate } from "react-router-dom";
 
 function AdminRoute({ children }) {
-  const token = sessionStorage.getItem("quizProToken");
   const savedUser = sessionStorage.getItem("quizProUser");
 
-  if (!token || !savedUser) {
+  if (!savedUser) {
     return <Navigate to="/login" replace />;
   }
 
@@ -16,8 +15,7 @@ function AdminRoute({ children }) {
     }
 
     return children;
-  } catch (error) {
-    sessionStorage.removeItem("quizProToken");
+  } catch {
     sessionStorage.removeItem("quizProUser");
 
     return <Navigate to="/login" replace />;

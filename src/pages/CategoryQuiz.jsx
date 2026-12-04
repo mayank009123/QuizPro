@@ -46,7 +46,16 @@ function CategoryQuiz() {
       <div className="category-quiz-container">
 
         <div className="category-quiz-header">
-          <div className="quiz-icon large">📚</div>
+          {/* BACK BUTTON */}
+          <div style={{ display: "flex", justifyContent: "flex-start", marginBottom: "16px" }}>
+            <Link
+              to="/quizzes"
+              className="page-nav-btn"
+              title="Back to Categories"
+            >
+              ← Back
+            </Link>
+          </div>
 
           <span className="badge">
             {decodedCategory.toUpperCase()}
@@ -87,15 +96,6 @@ function CategoryQuiz() {
             );
           })}
 
-        </div>
-
-        <div className="category-back">
-          <Link
-            to="/quizzes"
-            className="secondary-btn"
-          >
-            ← Back to Categories
-          </Link>
         </div>
 
       </div>

@@ -1,6 +1,7 @@
 import { API_URL } from "../utils/api";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { apiFetch } from "../utils/http";
 
 function Dashboard() {
   const navigate = useNavigate();
@@ -27,19 +28,24 @@ function Dashboard() {
 
   useEffect(() => {
     const fetchStats = async () => {
-      const token = sessionStorage.getItem("quizProToken");
+      const hasSession = Boolean(sessionStorage.getItem("quizProUser"));
 
-      if (!token) {
+      if (!hasSession) {
         setLoadingStats(false);
         return;
       }
 
       try {
-        const response = await fetch(`${API_URL}/results`, {
-          headers: { Authorization: `Bearer ${token}` },
-        });
+        const response = await apiFetch(`${API_URL}/results`);
 
-        if (!response.ok) throw new Error("Failed to load dashboard statistics.");
+        if (!response.ok) {
+          if (response.status === 401 || response.status === 403) {
+            sessionStorage.removeItem("quizProUser");
+            navigate("/login");
+            return;
+          }
+          throw new Error("Failed to load dashboard statistics.");
+        }
 
         const data = await response.json();
         setResults(Array.isArray(data) ? data : []);
@@ -52,7 +58,7 @@ function Dashboard() {
     };
 
     fetchStats();
-  }, []);
+  }, [navigate]);
 
   const totalAttempts = results.length;
   const averageScore = totalAttempts
@@ -343,17 +349,7 @@ function Dashboard() {
             )}
           </article>
         </section>
-
-        <section className="dashboard-v2-bottom-banner">
-          <div className="dashboard-v2-banner-icon">⚡</div>
-          <div>
-            <span>READY FOR ANOTHER CHALLENGE?</span>
-            <h2>Keep your streak going and learn something new.</h2>
-          </div>
-          <button type="button" onClick={() => navigate("/quizzes")}>
-            Browse Quizzes →
-          </button>
-        </section>
+    
       </div>
     </main>
   );

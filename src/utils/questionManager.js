@@ -1,16 +1,13 @@
 import { API_URL } from "./api";
+import { apiFetch } from "./http";
 const API_BASE = API_URL;
-
-const token = () => sessionStorage.getItem("quizProToken");
 
 async function request(path, options = {}) {
   const headers = { ...(options.headers || {}) };
   if (options.body !== undefined) headers["Content-Type"] = "application/json";
-  const savedToken = token();
-  if (savedToken) headers.Authorization = `Bearer ${savedToken}`;
   let response;
   try {
-    response = await fetch(`${API_BASE}${path}`, { ...options, headers });
+    response = await apiFetch(`${API_BASE}${path}`, { ...options, headers });
   } catch {
     throw new Error("Cannot reach the QuizPro backend. Start the Node server and try again.");
   }
@@ -34,7 +31,11 @@ export const validateQuestion = (question) => {
   if (options.length !== 4 || options.some((value) => !value)) throw new Error("All 4 options are required.");
   if (new Set(options.map((value) => value.toLowerCase())).size !== 4) throw new Error("All 4 options must be different.");
   if (!answer || !options.includes(answer)) throw new Error("The correct answer must exactly match one of the 4 options.");
-  return { question: text, options, answer };
+  const rawDifficulty = typeof question?.difficulty === "string" ? question.difficulty.toLowerCase() : "";
+  const result = { question: text, options, answer };
+  // Only send difficulty when it is valid, so the backend can keep the existing value otherwise.
+  if (["easy", "medium", "hard"].includes(rawDifficulty)) result.difficulty = rawDifficulty;
+  return result;
 };
 
 export async function getQuestionContent({ includeAnswers = false } = {}) {

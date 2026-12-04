@@ -1,6 +1,7 @@
 import { API_URL } from "../utils/api";
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
+import { apiFetch } from "../utils/http";
 
 function AdminUserProfile() {
     const { id } = useParams();
@@ -29,6 +30,9 @@ function AdminUserProfile() {
         newPassword: "",
         confirmPassword: "",
     });
+
+    const [showNewPassword, setShowNewPassword] = useState(false);
+    const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
     const [passwordSaving, setPasswordSaving] = useState(false);
 
@@ -76,19 +80,17 @@ function AdminUserProfile() {
                 setLoading(true);
                 setError("");
 
-                const token =
-                    sessionStorage.getItem("quizProToken");
+                const hasSession = Boolean(sessionStorage.getItem("quizProUser"));
 
-                if (!token) {
+                if (!hasSession) {
                     navigate("/login");
                     return;
                 }
 
-                const response = await fetch(
+                const response = await apiFetch(
                     `${API_URL}/admin/users/${id}`,
                     {
                         headers: {
-                            Authorization: `Bearer ${token}`,
                         },
                     }
                 );
@@ -185,21 +187,19 @@ function AdminUserProfile() {
             setError("");
             setSuccessMessage("");
 
-            const token =
-                sessionStorage.getItem("quizProToken");
+            const hasSession = Boolean(sessionStorage.getItem("quizProUser"));
 
-            if (!token) {
+            if (!hasSession) {
                 navigate("/login");
                 return;
             }
 
-            const response = await fetch(
+            const response = await apiFetch(
                 `${API_URL}/admin/users/${id}`,
                 {
                     method: "PUT",
                     headers: {
                         "Content-Type": "application/json",
-                        Authorization: `Bearer ${token}`,
                     },
                     body: JSON.stringify({
                         user_id: formData.user_id,
@@ -306,21 +306,19 @@ function AdminUserProfile() {
                 );
             }
 
-            const token =
-                sessionStorage.getItem("quizProToken");
+            const hasSession = Boolean(sessionStorage.getItem("quizProUser"));
 
-            if (!token) {
+            if (!hasSession) {
                 navigate("/login");
                 return;
             }
 
-            const response = await fetch(
+            const response = await apiFetch(
                 `${API_URL}/admin/users/${id}/password`,
                 {
                     method: "PUT",
                     headers: {
                         "Content-Type": "application/json",
-                        Authorization: `Bearer ${token}`,
                     },
                     body: JSON.stringify({
                         newPassword:
@@ -345,6 +343,9 @@ function AdminUserProfile() {
                 confirmPassword: "",
             });
 
+            setShowNewPassword(false);
+            setShowConfirmPassword(false);
+
             setResettingPassword(false);
 
             setSuccessMessage(
@@ -365,6 +366,8 @@ function AdminUserProfile() {
     const handleCancelPasswordReset = () => {
         setResettingPassword(false);
         setError("");
+        setShowNewPassword(false);
+        setShowConfirmPassword(false);
 
         setPasswordData({
             newPassword: "",
@@ -411,21 +414,19 @@ function AdminUserProfile() {
             setError("");
             setSuccessMessage("");
 
-            const token =
-                sessionStorage.getItem("quizProToken");
+            const hasSession = Boolean(sessionStorage.getItem("quizProUser"));
 
-            if (!token) {
+            if (!hasSession) {
                 navigate("/login");
                 return;
             }
 
-            const response = await fetch(
+            const response = await apiFetch(
                 `${API_URL}/admin/users/${id}/status`,
                 {
                     method: "PATCH",
                     headers: {
                         "Content-Type": "application/json",
-                        Authorization: `Bearer ${token}`,
                     },
                     body: JSON.stringify({
                         status: newStatus,
@@ -490,20 +491,18 @@ function AdminUserProfile() {
             setError("");
             setSuccessMessage("");
 
-            const token =
-                sessionStorage.getItem("quizProToken");
+            const hasSession = Boolean(sessionStorage.getItem("quizProUser"));
 
-            if (!token) {
+            if (!hasSession) {
                 navigate("/login");
                 return;
             }
 
-            const response = await fetch(
+            const response = await apiFetch(
                 `${API_URL}/admin/users/${id}`,
                 {
                     method: "DELETE",
                     headers: {
-                        Authorization: `Bearer ${token}`,
                     },
                 }
             );
@@ -665,30 +664,46 @@ function AdminUserProfile() {
             </div>
 
             {/* ================================================= */}
-            {/* ERROR TOAST */}
+            {/* FLOATING TOAST NOTIFICATIONS */}
             {/* ================================================= */}
 
-            {error && user && (
-                <div className="profile-toast error-toast">
-                    <span className="toast-icon">
-                        !
-                    </span>
+            {(error || successMessage) && (
+                <div className="admin-toast-container" role="status" aria-live="polite">
+                    {error && user && (
+                        <div className="admin-toast admin-toast-error">
+                            <span className="admin-toast-icon">✕</span>
+                            <div className="admin-toast-body">
+                                <strong>Error</strong>
+                                <p>{error}</p>
+                            </div>
+                            <button
+                                type="button"
+                                className="admin-toast-close"
+                                onClick={() => setError("")}
+                                aria-label="Close notification"
+                            >
+                                ×
+                            </button>
+                        </div>
+                    )}
 
-                    <span>{error}</span>
-                </div>
-            )}
-
-            {/* ================================================= */}
-            {/* SUCCESS TOAST */}
-            {/* ================================================= */}
-
-            {successMessage && (
-                <div className="profile-toast success-toast">
-                    <span className="toast-icon">
-                        ✓
-                    </span>
-
-                    <span>{successMessage}</span>
+                    {successMessage && (
+                        <div className="admin-toast admin-toast-success">
+                            <span className="admin-toast-icon">✓</span>
+                            <div className="admin-toast-body">
+                                <strong>Success</strong>
+                                <p>{successMessage}</p>
+                            </div>
+                            <button
+                                type="button"
+                                className="admin-toast-close"
+                                onClick={() => setSuccessMessage("")}
+                                aria-label="Close notification"
+                            >
+                                ×
+                            </button>
+                        </div>
+                    )}
                 </div>
             )}
 
@@ -1001,20 +1016,39 @@ function AdminUserProfile() {
                                         New Password
                                     </label>
 
-                                    <input
-                                        id="newPassword"
-                                        name="newPassword"
-                                        type="password"
-                                        value={
-                                            passwordData.newPassword
-                                        }
-                                        onChange={
-                                            handlePasswordChange
-                                        }
-                                        placeholder="Enter new password"
-                                        minLength={6}
-                                        required
-                                    />
+                                    <div className="password-input-wrapper">
+                                        <input
+                                            id="newPassword"
+                                            name="newPassword"
+                                            type={showNewPassword ? "text" : "password"}
+                                            value={
+                                                passwordData.newPassword
+                                            }
+                                            onChange={
+                                                handlePasswordChange
+                                            }
+                                            placeholder="Enter new password (min. 12 characters)"
+                                            minLength={12}
+                                            required
+                                        />
+
+                                        <button
+                                            type="button"
+                                            className="password-toggle"
+                                            onClick={() =>
+                                                setShowNewPassword(
+                                                    (previous) => !previous
+                                                )
+                                            }
+                                            aria-label={
+                                                showNewPassword
+                                                    ? "Hide password"
+                                                    : "Show password"
+                                            }
+                                        >
+                                            {showNewPassword ? "🙈" : "👁️"}
+                                        </button>
+                                    </div>
 
                                 </div>
 
@@ -1024,20 +1058,39 @@ function AdminUserProfile() {
                                         Confirm Password
                                     </label>
 
-                                    <input
-                                        id="confirmPassword"
-                                        name="confirmPassword"
-                                        type="password"
-                                        value={
-                                            passwordData.confirmPassword
-                                        }
-                                        onChange={
-                                            handlePasswordChange
-                                        }
-                                        placeholder="Confirm new password"
-                                        minLength={6}
-                                        required
-                                    />
+                                    <div className="password-input-wrapper">
+                                        <input
+                                            id="confirmPassword"
+                                            name="confirmPassword"
+                                            type={showConfirmPassword ? "text" : "password"}
+                                            value={
+                                                passwordData.confirmPassword
+                                            }
+                                            onChange={
+                                                handlePasswordChange
+                                            }
+                                            placeholder="Confirm new password"
+                                            minLength={12}
+                                            required
+                                        />
+
+                                        <button
+                                            type="button"
+                                            className="password-toggle"
+                                            onClick={() =>
+                                                setShowConfirmPassword(
+                                                    (previous) => !previous
+                                                )
+                                            }
+                                            aria-label={
+                                                showConfirmPassword
+                                                    ? "Hide password"
+                                                    : "Show password"
+                                            }
+                                        >
+                                            {showConfirmPassword ? "🙈" : "👁️"}
+                                        </button>
+                                    </div>
 
                                 </div>
 

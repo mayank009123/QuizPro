@@ -2,6 +2,7 @@ import { API_URL } from "../utils/api";
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import "./AdminUsers.css";
+import { apiFetch } from "../utils/http";
 
 function AdminUsers() {
   const navigate = useNavigate();
@@ -15,18 +16,17 @@ function AdminUsers() {
 
     const loadUsers = async () => {
       try {
-        const token = sessionStorage.getItem("quizProToken");
+        const hasSession = Boolean(sessionStorage.getItem("quizProUser"));
 
-        if (!token) {
+        if (!hasSession) {
           navigate("/login");
           return;
         }
 
-        const response = await fetch(
+        const response = await apiFetch(
           `${API_URL}/admin/users`,
           {
             headers: {
-              Authorization: `Bearer ${token}`,
             },
           }
         );
@@ -34,6 +34,12 @@ function AdminUsers() {
         const data = await response.json();
 
         if (!response.ok) {
+          if (response.status === 401 || response.status === 403) {
+            sessionStorage.removeItem("quizProUser");
+            navigate("/login");
+            return;
+          }
+
           throw new Error(
             data.message || "Failed to load users."
           );
@@ -113,8 +119,22 @@ function AdminUsers() {
       </div>
 
       {error && (
-        <div className="admin-error">
-          {error}
+        <div className="admin-toast-container" role="status" aria-live="polite">
+          <div className="admin-toast admin-toast-error">
+            <span className="admin-toast-icon">✕</span>
+            <div className="admin-toast-body">
+              <strong>Error</strong>
+              <p>{error}</p>
+            </div>
+            <button
+              type="button"
+              className="admin-toast-close"
+              onClick={() => setError("")}
+              aria-label="Close notification"
+            >
+              ×
+            </button>
+          </div>
         </div>
       )}
 

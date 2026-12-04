@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import "./AdminResults.css";
+import { apiFetch } from "../utils/http";
 
 function AdminResults() {
   const navigate = useNavigate();
@@ -19,43 +20,34 @@ function AdminResults() {
 
   const fetchResults = async () => {
     try {
-      const token =
-        sessionStorage.getItem("quizProToken");
+      const hasSession = Boolean(sessionStorage.getItem("quizProUser"));
 
-      if (!token) {
+      if (!hasSession) {
         navigate("/login");
         return;
       }
 
-      const response = await fetch(
-        `${API_URL}/admin/results`,
-        {
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        }
-      );
+      const response = await apiFetch(`${API_URL}/admin/results`, {
+        headers: {},
+      });
 
       const data = await response.json();
 
       if (!response.ok) {
-        throw new Error(
-          data.message ||
-            "Failed to load results."
-        );
+        if (response.status === 401 || response.status === 403) {
+          sessionStorage.removeItem("quizProUser");
+          navigate("/login");
+          return;
+        }
+
+        throw new Error(data.message || "Failed to load results.");
       }
 
       setResults(data.results || []);
     } catch (error) {
-      console.error(
-        "Fetch admin results error:",
-        error
-      );
+      console.error("Fetch admin results error:", error);
 
-      setError(
-        error.message ||
-          "Failed to load results."
-      );
+      setError(error.message || "Failed to load results.");
     } finally {
       setLoading(false);
     }
@@ -70,18 +62,15 @@ function AdminResults() {
   // =====================================================
 
   const handleViewDetails = (resultId) => {
-    navigate(
-      `/history/${resultId}?admin=true`
-    );
+    navigate(`/admin/history/${resultId}?admin=true`);
   };
-
   // =====================================================
   // DELETE ONE RESULT
   // =====================================================
 
   const handleDelete = async (resultId) => {
     const confirmed = window.confirm(
-      "Are you sure you want to delete this quiz result?"
+      "Are you sure you want to delete this quiz result?",
     );
 
     if (!confirmed) {
@@ -91,45 +80,24 @@ function AdminResults() {
     try {
       setDeletingId(resultId);
       setError("");
-
-      const token =
-        sessionStorage.getItem("quizProToken");
-
-      const response = await fetch(
-        `${API_URL}/admin/results/${resultId}`,
-        {
-          method: "DELETE",
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        }
-      );
+      const response = await apiFetch(`${API_URL}/admin/results/${resultId}`, {
+        method: "DELETE",
+        headers: {},
+      });
 
       const data = await response.json();
 
       if (!response.ok) {
-        throw new Error(
-          data.message ||
-            "Failed to delete result."
-        );
+        throw new Error(data.message || "Failed to delete result.");
       }
 
       setResults((previousResults) =>
-        previousResults.filter(
-          (result) =>
-            result.id !== resultId
-        )
+        previousResults.filter((result) => result.id !== resultId),
       );
     } catch (error) {
-      console.error(
-        "Delete result error:",
-        error
-      );
+      console.error("Delete result error:", error);
 
-      setError(
-        error.message ||
-          "Failed to delete result."
-      );
+      setError(error.message || "Failed to delete result.");
     } finally {
       setDeletingId(null);
     }
@@ -145,7 +113,7 @@ function AdminResults() {
     }
 
     const confirmed = window.confirm(
-      `Are you sure you want to delete ALL ${results.length} quiz results? This cannot be undone.`
+      `Are you sure you want to delete ALL ${results.length} quiz results? This cannot be undone.`,
     );
 
     if (!confirmed) {
@@ -155,40 +123,22 @@ function AdminResults() {
     try {
       setDeletingAll(true);
       setError("");
-
-      const token =
-        sessionStorage.getItem("quizProToken");
-
-      const response = await fetch(
-        `${API_URL}/admin/results`,
-        {
-          method: "DELETE",
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        }
-      );
+      const response = await apiFetch(`${API_URL}/admin/results`, {
+        method: "DELETE",
+        headers: {},
+      });
 
       const data = await response.json();
 
       if (!response.ok) {
-        throw new Error(
-          data.message ||
-            "Failed to delete all results."
-        );
+        throw new Error(data.message || "Failed to delete all results.");
       }
 
       setResults([]);
     } catch (error) {
-      console.error(
-        "Delete all results error:",
-        error
-      );
+      console.error("Delete all results error:", error);
 
-      setError(
-        error.message ||
-          "Failed to delete all results."
-      );
+      setError(error.message || "Failed to delete all results.");
     } finally {
       setDeletingAll(false);
     }
@@ -213,9 +163,7 @@ function AdminResults() {
   if (loading) {
     return (
       <div className="admin-page admin-results-page">
-        <div className="admin-loading">
-          Loading results...
-        </div>
+        <div className="admin-loading">Loading results...</div>
       </div>
     );
   }
@@ -226,39 +174,26 @@ function AdminResults() {
 
   return (
     <div className="admin-page admin-results-page">
-
       {/* =================================================
           HEADER
       ================================================= */}
 
       <div className="admin-page-header">
-
         <div className="admin-header-content">
+          <span className="admin-badge">QUIZPRO ADMIN</span>
 
-          <span className="admin-badge">
-            QUIZPRO ADMIN
-          </span>
+          <h1>All Quiz Results</h1>
 
-          <h1>
-            All Quiz Results
-          </h1>
-
-          <p>
-            View and manage all quiz attempts.
-          </p>
-
+          <p>View and manage all quiz attempts.</p>
         </div>
 
         <button
           type="button"
           className="admin-back-btn"
-          onClick={() =>
-            navigate("/admin")
-          }
+          onClick={() => navigate("/admin")}
         >
           ← Back to Dashboard
         </button>
-
       </div>
 
       {/* =================================================
@@ -266,8 +201,22 @@ function AdminResults() {
       ================================================= */}
 
       {error && (
-        <div className="admin-error">
-          {error}
+        <div className="admin-toast-container" role="status" aria-live="polite">
+          <div className="admin-toast admin-toast-error">
+            <span className="admin-toast-icon">✕</span>
+            <div className="admin-toast-body">
+              <strong>Error</strong>
+              <p>{error}</p>
+            </div>
+            <button
+              type="button"
+              className="admin-toast-close"
+              onClick={() => setError("")}
+              aria-label="Close notification"
+            >
+              ×
+            </button>
+          </div>
         </div>
       )}
 
@@ -276,33 +225,20 @@ function AdminResults() {
       ================================================= */}
 
       <div className="admin-results-toolbar">
-
         <div className="admin-results-count">
+          <span>Total Results</span>
 
-          <span>
-            Total Results
-          </span>
-
-          <strong>
-            {results.length}
-          </strong>
-
+          <strong>{results.length}</strong>
         </div>
 
         <button
           type="button"
           className="delete-all-results-btn"
           onClick={handleDeleteAll}
-          disabled={
-            results.length === 0 ||
-            deletingAll
-          }
+          disabled={results.length === 0 || deletingAll}
         >
-          {deletingAll
-            ? "Deleting..."
-            : "🗑 Delete All Results"}
+          {deletingAll ? "Deleting..." : "🗑 Delete All Results"}
         </button>
-
       </div>
 
       {/* =================================================
@@ -310,29 +246,16 @@ function AdminResults() {
       ================================================= */}
 
       <div className="admin-results-table-card">
-
         {results.length === 0 ? (
-
           <div className="admin-empty">
+            <h3>No quiz results found</h3>
 
-            <h3>
-              No quiz results found
-            </h3>
-
-            <p>
-              There are currently no quiz results.
-            </p>
-
+            <p>There are currently no quiz results.</p>
           </div>
-
         ) : (
-
           <div className="admin-results-table-wrapper">
-
             <table className="admin-results-table">
-
               <colgroup>
-
                 <col className="col-user-id" />
                 <col className="col-name" />
                 <col className="col-category" />
@@ -341,13 +264,10 @@ function AdminResults() {
                 <col className="col-percentage" />
                 <col className="col-date" />
                 <col className="col-action" />
-
               </colgroup>
 
               <thead>
-
                 <tr>
-
                   <th>User ID</th>
                   <th>Name</th>
                   <th>Category</th>
@@ -356,59 +276,31 @@ function AdminResults() {
                   <th>Percentage</th>
                   <th>Date</th>
                   <th>Action</th>
-
                 </tr>
-
               </thead>
 
               <tbody>
-
                 {results.map((result) => (
-
                   <tr key={result.id}>
+                    <td>{result.user_id || "Deleted User"}</td>
 
-                    <td>
-                      {result.user_id ||
-                        "Deleted User"}
-                    </td>
+                    <td>{result.name || "Deleted User"}</td>
 
-                    <td>
-                      {result.name ||
-                        "Deleted User"}
-                    </td>
+                    <td>{result.category || "-"}</td>
 
-                    <td>
-                      {result.category || "-"}
-                    </td>
+                    <td className="score-cell">{result.score}</td>
 
-                    <td className="score-cell">
-                      {result.score}
-                    </td>
+                    <td>{result.total_questions}</td>
 
-                    <td>
-                      {result.total_questions}
-                    </td>
+                    <td className="percentage-cell">{result.percentage}%</td>
 
-                    <td className="percentage-cell">
-                      {result.percentage}%
-                    </td>
-
-                    <td>
-                      {formatDate(
-                        result.created_at
-                      )}
-                    </td>
+                    <td>{formatDate(result.created_at)}</td>
 
                     <td className="admin-result-actions">
-
                       <button
                         type="button"
                         className="history-details-btn"
-                        onClick={() =>
-                          handleViewDetails(
-                            result.id
-                          )
-                        }
+                        onClick={() => handleViewDetails(result.id)}
                       >
                         View Details
                       </button>
@@ -416,38 +308,19 @@ function AdminResults() {
                       <button
                         type="button"
                         className="admin-result-delete-btn"
-                        onClick={() =>
-                          handleDelete(
-                            result.id
-                          )
-                        }
-                        disabled={
-                          deletingId ===
-                          result.id
-                        }
+                        onClick={() => handleDelete(result.id)}
+                        disabled={deletingId === result.id}
                       >
-                        {deletingId ===
-                        result.id
-                          ? "Deleting..."
-                          : "Delete"}
+                        {deletingId === result.id ? "Deleting..." : "Delete"}
                       </button>
-
                     </td>
-
                   </tr>
-
                 ))}
-
               </tbody>
-
             </table>
-
           </div>
-
         )}
-
       </div>
-
     </div>
   );
 }

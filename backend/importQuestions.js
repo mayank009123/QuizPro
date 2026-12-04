@@ -3,16 +3,13 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import dotenv from "dotenv";
 import mysql from "mysql2/promise";
-import { createServer } from "vite";
 
 const backendDir = path.dirname(fileURLToPath(import.meta.url));
-const projectRoot = path.resolve(backendDir, "..");
 
 dotenv.config({ path: path.join(backendDir, ".env") });
 
 async function importQuestions() {
   let connection;
-  let vite;
 
   try {
     // Connect to the existing MySQL database.
@@ -26,22 +23,29 @@ async function importQuestions() {
 
     console.log("Connected to MySQL.");
 
-    // Load the frontend question bank using Vite.
-    vite = await createServer({
-      root: projectRoot,
-      server: { middlewareMode: true },
-      appType: "custom",
-    });
+    let quizzes = null;
+    const jsonArg = process.argv[2];
+    const defaultJsonPath = path.join(backendDir, "questions.json");
+    const targetJsonPath = jsonArg ? path.resolve(process.cwd(), jsonArg) : defaultJsonPath;
+    const fs = await import("node:fs");
 
-    const module = await vite.ssrLoadModule(
-      "/src/data/questions.js"
-    );
-
-    const quizzes = module.quizzes;
+    if (fs.existsSync(targetJsonPath)) {
+      console.log(`Loading questions from ${targetJsonPath}...`);
+      const fileData = fs.readFileSync(targetJsonPath, "utf8");
+      quizzes = JSON.parse(fileData);
+      if (quizzes.quizzes) quizzes = quizzes.quizzes;
+    } else {
+      console.log("\n[QuizPro Question Importer]");
+      console.log("No questions file was found.");
+      console.log("Usage:");
+      console.log("  node importQuestions.js <path-to-questions.json>");
+      console.log("Or manage questions via the Admin Dashboard at /admin/questions.\n");
+      return;
+    }
 
     if (!quizzes || typeof quizzes !== "object") {
       throw new Error(
-        "Could not find the quizzes export in src/data/questions.js"
+        "Could not load valid question bank data."
       );
     }
 
@@ -165,7 +169,6 @@ async function importQuestions() {
     console.error("Import failed:", error.message);
     process.exitCode = 1;
   } finally {
-    if (vite) await vite.close();
     if (connection) await connection.end();
   }
 }

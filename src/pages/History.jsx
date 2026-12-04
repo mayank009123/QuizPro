@@ -1,8 +1,10 @@
 import { API_URL } from "../utils/api";
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
+import { apiFetch } from "../utils/http";
 
 function History() {
+  const navigate = useNavigate();
   const [results, setResults] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -15,20 +17,18 @@ function History() {
       setLoading(true);
       setError("");
 
-      const token = sessionStorage.getItem("quizProToken");
-
-      const response = await fetch(
+      const response = await apiFetch(
         `${API_URL}/results`,
-        {
-          headers: token
-            ? {
-                Authorization: `Bearer ${token}`,
-              }
-            : {},
-        }
+        {}
       );
 
       if (!response.ok) {
+        if (response.status === 401 || response.status === 403) {
+          sessionStorage.removeItem("quizProUser");
+          navigate("/login");
+          return;
+        }
+
         throw new Error(
           "Failed to fetch quiz history"
         );

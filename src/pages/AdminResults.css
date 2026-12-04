@@ -641,52 +641,6 @@ html.dark-mode
     gap: 15px;
   }
 }
-/* Phase 1 visual polish */
-.admin-results-page .admin-results-table-card {
-  border-radius: 18px;
-  box-shadow: 0 12px 34px rgba(15,23,42,.06);
-}
-
-.admin-results-page .delete-all-results-btn {
-  border-radius: 11px;
-}
-
-/* =========================================================
-   PHASE 1 POLISH — RESULTS
-========================================================= */
-.admin-results-page {
-  padding: 36px 42px 56px;
-  background: #f5f7fb;
-}
-.admin-results-page .admin-page-header {
-  margin-bottom: 24px;
-}
-.admin-results-table-card {
-  border: 1px solid #e7eaf2;
-  border-radius: 18px;
-  background: #fff;
-  box-shadow: 0 12px 32px rgba(15,23,42,.055);
-  overflow: hidden;
-}
-.admin-results-table thead th {
-  background: #f8f9fc;
-  color: #687286;
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: .05em;
-}
-.admin-results-table tbody tr { transition: background .18s ease; }
-.admin-results-table tbody tr:hover { background: #faf9ff; }
-.history-details-btn { border-radius: 9px; }
-.admin-result-delete-btn { border-radius: 9px; }
-html.dark-mode .admin-results-page { background: #111827; color: #f1f5f9; }
-html.dark-mode .admin-results-table-card { background: #182235; border-color: #2a374c; box-shadow: none; }
-html.dark-mode .admin-results-table thead th { background: #111c2e; color: #94a3b8; }
-html.dark-mode .admin-results-table tbody tr:hover { background: #1d2940; }
-@media (max-width: 800px) {
-  .admin-results-page { margin-left: 76px; width: calc(100% - 76px); padding: 28px 20px 44px; }
-}
-
 /* =========================================================
    RESULTS SUMMARY CARD — DARK MODE FIX
    Keeps the result count readable and visually balanced.
@@ -782,4 +736,79 @@ html.dark-mode .admin-results-page .admin-results-count strong {
   .admin-results-page .admin-results-count {
     width: 100%;
   }
+}
+
+/* =========================================================
+   RESPONSIVE TABLE FIT — KEEP ORIGINAL VISUAL DESIGN
+========================================================= */
+
+/* Keep the original page width and table styling. At desktop sizes,
+   distribute the eight columns across the available content width. */
+.admin-results-page {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.admin-results-page .admin-results-table-card,
+.admin-results-page .admin-results-table-wrapper {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.admin-results-page .admin-results-table-wrapper {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.admin-results-page table.admin-results-table {
+  width: 100% !important;
+  min-width: 0 !important;
+  table-layout: fixed !important;
+}
+
+/* Proportions total 100%; the Action column has enough room for both
+   existing inline buttons without changing their appearance. */
+.admin-results-page .admin-results-table col.col-user-id { width: 10% !important; }
+.admin-results-page .admin-results-table col.col-name { width: 13% !important; }
+.admin-results-page .admin-results-table col.col-category { width: 19% !important; }
+.admin-results-page .admin-results-table col.col-score { width: 6% !important; }
+.admin-results-page .admin-results-table col.col-total { width: 6% !important; }
+.admin-results-page .admin-results-table col.col-percentage { width: 10% !important; }
+.admin-results-page .admin-results-table col.col-date { width: 18% !important; }
+.admin-results-page .admin-results-table col.col-action { width: 18% !important; }
+
+.admin-results-page .admin-results-table td.admin-result-actions {
+  padding-left: 8px !important;
+  padding-right: 8px !important;
+  white-space: normal !important;
+  overflow: visible !important;
+}
+
+.admin-results-page .admin-results-table .history-details-btn,
+.admin-results-page .admin-results-table .admin-result-delete-btn {
+  max-width: 100%;
+  vertical-align: middle;
+}
+
+/* Preserve readable category and date text without truncating other cells. */
+.admin-results-page .admin-results-table tbody td:nth-child(3),
+.admin-results-page .admin-results-table tbody td:nth-child(7) {
+  white-space: normal !important;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+}
+
+/* The table may scroll on narrower screens, but stays fitted at desktop 100%. */
+@media (max-width: 1150px) {
+  .admin-results-page table.admin-results-table {
+    min-width: 1150px !important;
+  }
+}
+
+/* Keep the heading readable in dark mode without changing light mode. */
+html.dark-mode .admin-results-page h1 {
+  color: #f8fafc !important;
+  -webkit-text-fill-color: #f8fafc !important;
 }

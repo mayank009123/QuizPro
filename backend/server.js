@@ -5,9 +5,7 @@ import dotenv from "dotenv";
 import mysql from "mysql2/promise";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
-import fs from "node:fs";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
+
 dotenv.config();
 
 const app = express();
@@ -35,18 +33,87 @@ if (process.env.JWT_SECRET.length < 32) {
 const configuredOrigins = (process.env.FRONTEND_URLS || process.env.FRONTEND_URL || "")
   .split(",").map((origin) => origin.trim()).filter(Boolean);
 const allowedOrigins = new Set(configuredOrigins);
-if (process.env.NODE_ENV !== "production") {
-  allowedOrigins.add("http://localhost:5173");
-  allowedOrigins.add("http://127.0.0.1:5173");
-}
+
+const isAllowedOrigin = (origin) => {
+  if (!origin) return true;
+  if (allowedOrigins.has(origin)) return true;
+
+  // Local development: allow localhost, 127.0.0.1, and all tab-*.localhost subdomains on any dev port
+  if (process.env.NODE_ENV !== "production") {
+    if (
+      origin === "http://localhost:5173" ||
+      origin === "http://127.0.0.1:5173" ||
+      origin === "http://localhost:5000" ||
+      origin === "http://127.0.0.1:5000"
+    ) {
+      return true;
+    }
+    // Allow any localhost port or tab-<hex>.localhost subdomain
+    if (/^http:\/\/(tab-[a-f0-9]+|[a-z0-9-]+)\.localhost(:\d+)?$/i.test(origin)) {
+      return true;
+    }
+    if (/^http:\/\/localhost(:\d+)?$/i.test(origin) || /^http:\/\/127\.0\.0\.1(:\d+)?$/i.test(origin)) {
+      return true;
+    }
+  }
+  return false;
+};
+
+const isMatchingTabOrigin = (origin, requestHost) => {
+  if (!origin || process.env.NODE_ENV === "production") return true;
+  try {
+    const parsedOrigin = new URL(origin);
+    const originHost = parsedOrigin.hostname.toLowerCase();
+    const reqHost = String(requestHost || "").split(":")[0].toLowerCase();
+
+    // Standard localhost connections always match
+    if (originHost === "localhost" || originHost === "127.0.0.1") return true;
+    if (reqHost === "localhost" || reqHost === "127.0.0.1") return true;
+
+    // For tab-specific subdomains, verify they match
+    if (/^tab-[a-f0-9]+\.localhost$/i.test(originHost)) {
+      return originHost === reqHost;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+// 1. CORS middleware must run first to handle preflight OPTIONS cleanly
 app.use(cors({
   origin(origin, callback) {
-    if (!origin || allowedOrigins.has(origin)) return callback(null, true);
+    if (isAllowedOrigin(origin)) return callback(null, true);
     return callback(new Error("Origin is not allowed by QuizPro CORS policy."));
   },
+  credentials: true,
   methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-  allowedHeaders: ["Content-Type", "Authorization"],
+  allowedHeaders: ["Content-Type", "X-Requested-With", "Authorization", "Accept"],
 }));
+
+// 2. Reject cross-tab subdomain requests (skip OPTIONS preflight so CORS always succeeds)
+app.use((req, res, next) => {
+  if (req.method === "OPTIONS") return next();
+  const origin = req.headers.origin;
+  if (origin && !isMatchingTabOrigin(origin, req.hostname)) {
+    return res.status(403).json({ message: "A tab can only access its own QuizPro session host." });
+  }
+  return next();
+});
+
+// 3. Cookie-authenticated state-changing requests require both an approved Origin
+// and the custom header. This is the application's CSRF defense-in-depth.
+app.use((req, res, next) => {
+  if (["GET", "HEAD", "OPTIONS"].includes(req.method)) return next();
+  const origin = req.headers.origin;
+  if (!isAllowedOrigin(origin) || !isMatchingTabOrigin(origin, req.hostname)) {
+    return res.status(403).json({ message: "Request origin is not allowed." });
+  }
+  if (req.headers["x-requested-with"] !== "QuizPro") {
+    return res.status(403).json({ message: "Missing required request header." });
+  }
+  return next();
+});
 
 app.use(
   express.json({
@@ -92,24 +159,17 @@ function authRateLimit(req, res, next) {
    DATABASE
 ========================================================= */
 
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-
 const db = mysql.createPool({
   host: process.env.DB_HOST,
   user: process.env.DB_USER,
   password: process.env.DB_PASSWORD,
   database: process.env.DB_NAME,
   port: Number(process.env.DB_PORT) || 3306,
-  ssl: {
-    ca: fs.readFileSync(path.join(__dirname, "ca.pem"), "utf8"),
-    rejectUnauthorized: true,
-  },
   waitForConnections: true,
   connectionLimit: 10,
   queueLimit: 0,
 });
+
 /* =========================================================
    TEST DATABASE CONNECTION
 ========================================================= */
@@ -125,21 +185,46 @@ async function testDatabase() {
 }
 
 /* =========================================================
-   JWT AUTHENTICATION
+   JWT COOKIE AUTHENTICATION
+   Each local tab gets a unique *.localhost hostname. The JWT is stored in a
+   host-only HttpOnly cookie, so separate tab hosts cannot overwrite each other.
 ========================================================= */
 
-async function authenticateToken(req, res, next) {
-  const authHeader = req.headers.authorization;
-  if (!authHeader) {
-    return res.status(401).json({ message: "Authorization token is required." });
+const AUTH_COOKIE_NAME = "quizProToken";
+const AUTH_COOKIE_MAX_AGE = 24 * 60 * 60 * 1000;
+const authCookieOptions = {
+  httpOnly: true,
+  secure: process.env.NODE_ENV === "production",
+  sameSite: "lax",
+  path: "/",
+  maxAge: AUTH_COOKIE_MAX_AGE,
+};
+
+function setAuthCookie(res, token) {
+  // Intentionally omit Domain: this must remain a host-only cookie.
+  res.cookie(AUTH_COOKIE_NAME, token, authCookieOptions);
+}
+
+function getCookieValue(req, cookieName) {
+  const cookieHeader = req.headers.cookie || "";
+  for (const item of cookieHeader.split(";")) {
+    const separator = item.indexOf("=");
+    if (separator < 0) continue;
+    const name = item.slice(0, separator).trim();
+    if (name === cookieName) return item.slice(separator + 1).trim();
   }
-  const parts = authHeader.split(" ");
-  if (parts.length !== 2 || parts[0] !== "Bearer" || !parts[1]) {
-    return res.status(401).json({ message: "Invalid authorization format." });
+  return "";
+}
+
+async function authenticateToken(req, res, next) {
+  const token = getCookieValue(req, AUTH_COOKIE_NAME);
+
+  if (!token) {
+    return res.status(401).json({ message: "Authentication session is required." });
   }
 
   try {
-    const decoded = jwt.verify(parts[1], process.env.JWT_SECRET);
+    const decoded = jwt.verify(token, process.env.JWT_SECRET);
     const userId = Number(decoded.id);
     if (!Number.isInteger(userId) || userId <= 0) {
       return res.status(401).json({ message: "Invalid authenticated user." });
@@ -361,10 +446,12 @@ app.post(
         }
       );
 
+
+      setAuthCookie(res, token);
+
       return res.status(201).json({
         message:
           "Registration successful.",
-        token,
         user: {
           id: result.insertId,
           user_id: cleanUserId,
@@ -485,9 +572,11 @@ app.post(
         }
       );
 
+
+      setAuthCookie(res, token);
+
       return res.json({
         message: "Login successful.",
-        token,
         user: {
           id: user.id,
           user_id: user.user_id,
@@ -556,6 +645,13 @@ app.get(
     }
   }
 );
+
+app.post("/api/auth/logout", (req, res) => {
+  // Clear only this tab-host's host-only cookie. Other tabs use different hosts.
+  const { maxAge, ...clearOptions } = authCookieOptions;
+  res.clearCookie(AUTH_COOKIE_NAME, clearOptions);
+  return res.json({ message: "Logged out successfully." });
+});
 
 /* =========================================================
    USER - UPDATE OWN PROFILE
@@ -674,7 +770,7 @@ app.post("/api/results", authenticateToken, async (req, res) => {
     const placeholders = questionIds.map(() => "?").join(", ");
     const [questionRows] = await db.execute(
       `SELECT id, topic_id, question_text, option_a, option_b, option_c, option_d, correct_answer
-       FROM quiz_questions WHERE topic_id = ? AND id IN (${placeholders})`,
+       FROM quiz_questions WHERE topic_id = ? AND status = 'approved' AND id IN (${placeholders})`,
       [topicId, ...questionIds]
     );
     if (questionRows.length !== questionIds.length) {
@@ -1962,12 +2058,144 @@ app.use(
 function validateQuestionPayload(body) {
   const question = typeof body?.question === "string" ? body.question.trim() : "";
   const options = Array.isArray(body?.options) ? body.options.map((value) => typeof value === "string" ? value.trim() : "") : [];
-  const answer = typeof body?.answer === "string" ? body.answer.trim() : "";
+  let answer = typeof body?.answer === "string" ? body.answer.trim() : "";
   if (!question) throw new Error("Question text is required.");
   if (options.length !== 4 || options.some((option) => !option)) throw new Error("Exactly four non-empty options are required.");
   if (new Set(options.map((option) => option.toLowerCase())).size !== 4) throw new Error("All four options must be different.");
+  const answerLabel = answer.match(/^([A-D])\s*[).]?$/i);
+  if (answerLabel) {
+    const answerIndex = answerLabel[1].toUpperCase().charCodeAt(0) - 65;
+    answer = options[answerIndex];
+  }
   if (!answer || !options.includes(answer)) throw new Error("Correct answer must exactly match one of the four options.");
   return { question, options, answer };
+}
+
+// Ollama models sometimes return an answer label, an index, or an explanation instead of
+// the exact option text. Normalize only when the answer identifies one
+// unambiguous option; contradictory labels are deliberately rejected.
+function validateAIQuestionPayload(body) {
+  const question = typeof body?.question === "string" ? body.question.trim() : "";
+  let options = Array.isArray(body?.options)
+    ? body.options.map((value) => typeof value === "string" ? value.trim() : (value != null ? String(value).trim() : ""))
+    : [];
+  let rawAnswer = typeof body?.answer === "string"
+    ? body.answer.trim()
+    : (body?.answer != null ? String(body.answer).trim() : "");
+
+  if (!question) throw new Error("Question text is required.");
+  if (options.length !== 4 || options.some((option) => !option)) {
+    throw new Error("Exactly four non-empty options are required.");
+  }
+
+  // If the model prefixed options with "A) ", "A. ", "1) ", strip the prefix if distinct
+  const strippedOptions = options.map((opt) => opt.replace(/^[A-D1-4][).:-]\s+/i, "").trim());
+  if (strippedOptions.every(Boolean) && new Set(strippedOptions.map((o) => o.toLowerCase())).size === 4) {
+    options = strippedOptions;
+  }
+
+  if (new Set(options.map((option) => option.toLowerCase())).size !== 4) {
+    throw new Error("All four options must be different.");
+  }
+  if (!rawAnswer) throw new Error("The generated question has no answer.");
+
+  // 1. Direct case-insensitive match with one of the options
+  const exactDirect = options.find((opt) => opt.toLowerCase() === rawAnswer.toLowerCase());
+  if (exactDirect) return { question, options, answer: exactDirect };
+
+  // 2. Exact match after stripping outer quotes and punctuation
+  const strippedAnswer = rawAnswer.replace(/^["'`\s([{]+|["'`\s.,;)\]}]+$/g, "").trim();
+  const exactStripped = options.find((opt) => opt.toLowerCase() === strippedAnswer.toLowerCase());
+  if (exactStripped) return { question, options, answer: exactStripped };
+
+  // 3. Single letter label: A, B, C, D (e.g. "A", "Option A", "Choice B", "(C)", "[D]", "A.")
+  const letterLabel = rawAnswer.match(/^\s*(?:option|choice)?\s*[([]?([A-D])[)\].:]?\s*$/i);
+  if (letterLabel) {
+    const idx = letterLabel[1].toUpperCase().charCodeAt(0) - 65;
+    if (idx >= 0 && idx < 4) {
+      return { question, options, answer: options[idx] };
+    }
+  }
+
+  // 4. Numeric index: 1, 2, 3, 4 (e.g. "1", "Option 1", "Choice 2", "(3)")
+  const numLabel = rawAnswer.match(/^\s*(?:option|choice)?\s*[([]?([1-4])[)\].:]?\s*$/i);
+  if (numLabel) {
+    const idx = parseInt(numLabel[1], 10) - 1;
+    if (idx >= 0 && idx < 4) {
+      return { question, options, answer: options[idx] };
+    }
+  }
+
+  // 5. Letter prefix followed by text (e.g. "A) Hyper Text Markup Language", "Option B: Cascading...")
+  const prefixAndText = rawAnswer.match(/^\s*(?:option|choice)?\s*[([]?([A-D])[)\].:-]\s*(.+)$/i);
+  if (prefixAndText) {
+    const labelIdx = prefixAndText[1].toUpperCase().charCodeAt(0) - 65;
+    const remainder = prefixAndText[2].trim().toLowerCase();
+    const matchedOption = options.find((opt) => opt.toLowerCase() === remainder);
+    if (matchedOption) {
+      return { question, options, answer: matchedOption };
+    }
+    if (labelIdx >= 0 && labelIdx < 4) {
+      return { question, options, answer: options[labelIdx] };
+    }
+  }
+
+  // 6. Explanatory text containing option labels (e.g. "The correct answer is Option B")
+  const answerLabels = new Set();
+  const labelPatterns = [
+    /\bcorrect\s+answer\s*(?:is|:|=)?\s*(?:option|choice)?\s*([A-D])\b/gi,
+    /\bthe\s+answer\s*(?:is|:|=)\s*(?:option|choice)?\s*([A-D])\b/gi,
+    /\banswer\s*(?:is|:|=)\s*(?:option|choice)?\s*([A-D])\b/gi,
+    /^\s*option\s+([A-D])\b/gi
+  ];
+  for (const pattern of labelPatterns) {
+    for (const match of rawAnswer.matchAll(pattern)) answerLabels.add(match[1].toUpperCase());
+  }
+  if (answerLabels.size === 1) {
+    const label = [...answerLabels][0];
+    return { question, options, answer: options[label.charCodeAt(0) - 65] };
+  }
+  if (answerLabels.size > 1) {
+    throw new Error("The generated answer mentions conflicting option labels.");
+  }
+
+  // 7. Explanatory text that uniquely contains the exact text of one option
+  const normalizedAnswer = rawAnswer.toLowerCase().replace(/\s+/g, " ").trim();
+  const containedOptions = options.filter((option) => {
+    const normalizedOption = option.toLowerCase().replace(/\s+/g, " ").trim();
+    return normalizedOption.length > 2 && normalizedAnswer.includes(normalizedOption);
+  });
+  if (containedOptions.length === 1) {
+    return { question, options, answer: containedOptions[0] };
+  }
+
+  throw new Error("Correct answer does not clearly identify exactly one of the four options.");
+}
+
+function isQuestionComplete(question) {
+  const text = question.toLowerCase();
+
+  const requiresCode = [
+    "following code",
+    "code snippet",
+    "code below",
+    "execute the following",
+    "after executing",
+    "value of the variable",
+    "output of the code"
+  ];
+
+  const refersToMissingCode = requiresCode.some((phrase) =>
+    text.includes(phrase)
+  );
+
+  if (refersToMissingCode) {
+    const hasCode = /```|`[^`]+`|(?:print|def|for|while|if)\s*[\w(]/i.test(question);
+
+    if (!hasCode) return false;
+  }
+
+  return true;
 }
 
 app.post("/api/admin/categories", authenticateToken, requireAdmin, async (req, res) => {
@@ -2078,13 +2306,14 @@ app.post("/api/admin/questions", authenticateToken, requireAdmin, async (req, re
     const topicId = Number(req.body?.topic_id);
     if (!Number.isInteger(topicId) || topicId < 1) return res.status(400).json({ message: "A valid quiz/topic is required." });
     const question = validateQuestionPayload(req.body);
+    const difficulty = ["easy", "medium", "hard"].includes(String(req.body?.difficulty).toLowerCase()) ? String(req.body.difficulty).toLowerCase() : "medium";
     const [topic] = await db.execute("SELECT id FROM quiz_topics WHERE id = ?", [topicId]);
     if (!topic.length) return res.status(404).json({ message: "Quiz/topic not found." });
     const [result] = await db.execute(
-      "INSERT INTO quiz_questions (topic_id, question_text, option_a, option_b, option_c, option_d, correct_answer) VALUES (?, ?, ?, ?, ?, ?, ?)",
-      [topicId, question.question, ...question.options, question.answer]
+      "INSERT INTO quiz_questions (topic_id, question_text, option_a, option_b, option_c, option_d, correct_answer, difficulty, source, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'manual', 'approved')",
+      [topicId, question.question, ...question.options, question.answer, difficulty]
     );
-    return res.status(201).json({ id: result.insertId, ...question });
+    return res.status(201).json({ id: result.insertId, ...question, difficulty });
   } catch (error) {
     if (error.message && !error.code) return res.status(400).json({ message: error.message });
     console.error("Create question error:", error);
@@ -2097,15 +2326,16 @@ app.put("/api/admin/questions/:id", authenticateToken, requireAdmin, async (req,
     const id = Number(req.params.id);
     if (!Number.isInteger(id) || id < 1) return res.status(400).json({ message: "Invalid question ID." });
     const question = validateQuestionPayload(req.body);
-    const [result] = await db.execute(
-      "UPDATE quiz_questions SET question_text = ?, option_a = ?, option_b = ?, option_c = ?, option_d = ?, correct_answer = ? WHERE id = ?",
-      [question.question, ...question.options, question.answer, id]
+    const [existing] = await db.execute("SELECT difficulty FROM quiz_questions WHERE id = ?", [id]);
+    if (!existing.length) return res.status(404).json({ message: "Question not found." });
+    // Keep the stored difficulty unless a valid new one was sent.
+    const requested = String(req.body?.difficulty || "").toLowerCase();
+    const difficulty = ["easy", "medium", "hard"].includes(requested) ? requested : (existing[0].difficulty || "medium");
+    await db.execute(
+      "UPDATE quiz_questions SET question_text = ?, option_a = ?, option_b = ?, option_c = ?, option_d = ?, correct_answer = ?, difficulty = ? WHERE id = ?",
+      [question.question, ...question.options, question.answer, difficulty, id]
     );
-    if (!result.affectedRows) {
-      const [found] = await db.execute("SELECT id FROM quiz_questions WHERE id = ?", [id]);
-      if (!found.length) return res.status(404).json({ message: "Question not found." });
-    }
-    return res.json({ id, ...question });
+    return res.json({ id, ...question, difficulty });
   } catch (error) {
     if (error.message && !error.code) return res.status(400).json({ message: error.message });
     console.error("Update question error:", error);
@@ -2153,7 +2383,7 @@ app.post("/api/admin/question-content/import", authenticateToken, requireAdmin, 
         for (const item of questions) {
           const validated = validateQuestionPayload(item);
           await connection.execute(
-            "INSERT INTO quiz_questions (topic_id, question_text, option_a, option_b, option_c, option_d, correct_answer) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO quiz_questions (topic_id, question_text, option_a, option_b, option_c, option_d, correct_answer, source, status) VALUES (?, ?, ?, ?, ?, ?, ?, 'manual', 'approved')",
             [topicResult.insertId, validated.question, ...validated.options, validated.answer]
           );
           importedQuestions++;
@@ -2204,16 +2434,323 @@ app.get("/api/questions/:topicId", async (req, res) => {
     const topicId = Number(req.params.topicId);
     if (!Number.isInteger(topicId) || topicId <= 0) return res.status(400).json({ message: "Invalid topic ID." });
     const [questions] = await db.execute(
-      `SELECT id, topic_id, question_text, option_a, option_b, option_c, option_d
-       FROM quiz_questions WHERE topic_id = ? ORDER BY id`, [topicId]
+      `SELECT id, topic_id, question_text, option_a, option_b, option_c, option_d, difficulty
+       FROM quiz_questions WHERE topic_id = ? AND status = 'approved' ORDER BY id`, [topicId]
     );
     return res.json(questions.map((q) => ({
       id: q.id, topic_id: q.topic_id, question: q.question_text,
-      options: [q.option_a, q.option_b, q.option_c, q.option_d],
+      options: [q.option_a, q.option_b, q.option_c, q.option_d], difficulty: q.difficulty || "medium",
     })));
   } catch (error) {
     console.error("Fetch questions error:", error);
     return res.status(500).json({ message: "Failed to fetch questions" });
+  }
+});
+
+// Local Ollama question generation. Generated questions are inserted into the shared
+// question bank as pending AI questions and require admin approval before quiz use.
+app.post("/api/admin/ai/generate-questions", authenticateToken, requireAdmin, async (req, res) => {
+  const topicId = Number(req.body?.topic_id);
+  const difficulty = String(req.body?.difficulty || "medium").toLowerCase();
+  const count = Number(req.body?.count ?? 1);
+  if (!Number.isInteger(topicId) || topicId < 1) {
+    return res.status(400).json({ message: "A valid topic_id is required." });
+  }
+  if (!["easy", "medium", "hard"].includes(difficulty)) {
+    return res.status(400).json({ message: "Difficulty must be easy, medium, or hard." });
+  }
+  if (!Number.isInteger(count) || count < 1 || count > 10) {
+    return res.status(400).json({ message: "Generate between 1 and 10 questions per request." });
+  }
+
+  try {
+    const [topics] = await db.execute(
+      `SELECT t.id, t.name AS topic_name, c.name AS category_name
+       FROM quiz_topics t JOIN quiz_categories c ON c.id = t.category_id
+       WHERE t.id = ? LIMIT 1`,
+      [topicId]
+    );
+    if (!topics.length) return res.status(404).json({ message: "Quiz topic not found." });
+
+    const topic = topics[0];
+    const ollamaUrl = (process.env.OLLAMA_URL || "http://127.0.0.1:11434").replace(/\/$/, "");
+    const model = process.env.OLLAMA_MODEL || "qwen2.5:1.5b";
+
+    // Deduplication tracker: initialize with any questions already waiting in the admin's review queue
+    const incomingExisting = Array.isArray(req.body?.existing_questions) ? req.body.existing_questions : [];
+    const seenQuestionTexts = new Set(
+      incomingExisting
+        .filter((q) => typeof q === "string" && q.trim())
+        .map((q) => q.toLowerCase().replace(/\s+/g, " ").trim())
+    );
+
+    const validatedQuestions = [];
+    let totalRejected = 0;
+    let duplicatesSkipped = 0;
+    const maxAttempts = 3;
+
+    for (let attempt = 1; attempt <= maxAttempts && validatedQuestions.length < count; attempt++) {
+      const needed = count - validatedQuestions.length;
+      // Request needed count (with a minimum of 2 on retry to give the model room for valid options)
+      const batchCount = Math.min(10, Math.max(needed, attempt === 1 ? count : Math.min(count, needed + 1)));
+
+      const prompt = `You are a quiz question generator. Create exactly ${batchCount} original ${difficulty}-difficulty multiple-choice question(s).
+
+Category: ${topic.category_name}
+Topic: ${topic.topic_name}
+
+Rules:
+1. Provide exactly four distinct, non-empty options. Do not add A), B), C), or D) inside the option text.
+2. In the "answer" field, specify ONLY the letter corresponding to the correct option: "A", "B", "C", or "D".
+   - "A" means the 1st option in the array.
+   - "B" means the 2nd option in the array.
+   - "C" means the 3rd option in the array.
+   - "D" means the 4th option in the array.
+   The "answer" field is MANDATORY. Never leave it blank.
+3. Every question must be self-contained, factual, and accurate. Do not ask for code execution unless the full snippet is inside the question.
+
+Return ONLY a JSON object with this exact structure and no extra commentary:
+{
+  "questions": [
+    {
+      "question": "Which HTML tag is used to create a hyperlink?",
+      "options": ["<link>", "<a>", "<href>", "<url>"],
+      "answer": "B",
+      "difficulty": "${difficulty}"
+    }
+  ]
+}
+Return exactly ${batchCount} question(s) in the "questions" array.`;
+
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 180000);
+      let ollamaResponse;
+      try {
+        ollamaResponse = await fetch(`${ollamaUrl}/api/generate`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            model,
+            prompt,
+            stream: false,
+            format: "json",
+            keep_alive: "10m",
+            options: {
+              temperature: 0.3,
+              top_p: 0.85,
+              repeat_penalty: 1.05,
+              num_predict: Math.min(6000, Math.max(800, 500 * batchCount))
+            }
+          }),
+          signal: controller.signal
+        });
+      } finally {
+        clearTimeout(timeout);
+      }
+
+      if (!ollamaResponse.ok) {
+        const detail = await ollamaResponse.text().catch(() => "");
+        console.error(`Ollama generation HTTP error on attempt ${attempt}:`, ollamaResponse.status, detail);
+        if (attempt === maxAttempts && validatedQuestions.length === 0) {
+          const repeatLimit = detail.toLowerCase().includes("token repeat limit");
+          return res.status(502).json({
+            message: repeatLimit
+              ? "The Ollama model stopped because it repeated tokens. Try generating fewer questions."
+              : "Ollama could not generate questions. Check the backend terminal for details."
+          });
+        }
+        continue;
+      }
+
+      const ollamaData = await ollamaResponse.json();
+      let generated;
+      try {
+        generated = JSON.parse(ollamaData.response || "{}");
+      } catch (error) {
+        console.error(`Attempt ${attempt}: Ollama returned invalid JSON:`, error.message);
+        continue;
+      }
+
+      if (!Array.isArray(generated?.questions)) {
+        console.warn(`Attempt ${attempt}: Ollama response did not contain a questions array.`);
+        continue;
+      }
+
+      console.log(`Ollama generated ${generated.questions.length} item(s) on attempt ${attempt}; ${needed} needed.`);
+
+      for (const [index, item] of generated.questions.entries()) {
+        if (validatedQuestions.length >= count) break;
+        try {
+          const clean = validateAIQuestionPayload(item);
+
+          if (!isQuestionComplete(clean.question)) {
+            console.warn(`Attempt ${attempt}, item ${index + 1}: rejected incomplete code example.`);
+            totalRejected++;
+            continue;
+          }
+
+          const normalizedQuestion = clean.question
+            .toLowerCase()
+            .replace(/\s+/g, " ")
+            .trim();
+
+          if (seenQuestionTexts.has(normalizedQuestion)) {
+            console.warn(`Attempt ${attempt}, item ${index + 1}: skipped duplicate question in batch/review queue.`);
+            duplicatesSkipped++;
+            continue;
+          }
+
+          const [existingDb] = await db.execute(
+            "SELECT id FROM quiz_questions WHERE topic_id = ? AND LOWER(question_text) = LOWER(?) LIMIT 1",
+            [topicId, clean.question]
+          );
+          if (existingDb.length) {
+            console.warn(`Attempt ${attempt}, item ${index + 1}: skipped duplicate with existing database question.`);
+            duplicatesSkipped++;
+            seenQuestionTexts.add(normalizedQuestion);
+            continue;
+          }
+
+          seenQuestionTexts.add(normalizedQuestion);
+          validatedQuestions.push({ ...clean, difficulty });
+        } catch (error) {
+          console.warn(`Attempt ${attempt}, item ${index + 1}: rejected - ${error.message}`);
+          totalRejected++;
+        }
+      }
+    }
+
+    if (validatedQuestions.length === 0) {
+      console.error(`None of the generated questions passed validation across attempts.`);
+      return res.status(502).json({
+        message: `None of the generated questions passed validation. Check backend terminal for details and try again.`
+      });
+    }
+
+    const reviewQuestions = validatedQuestions.map((item, idx) => ({
+      temp_id: `${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 8)}`,
+      ...item,
+      topic_id: topicId,
+      topic: topic.topic_name,
+      category: topic.category_name,
+      source: "ai"
+    }));
+
+    return res.status(201).json({
+      topic_id: topicId,
+      topic: topic.topic_name,
+      category: topic.category_name,
+      model,
+      saved: false,
+      requested: count,
+      generated: reviewQuestions.length,
+      rejected: totalRejected,
+      added_to_review: reviewQuestions.length,
+      duplicates_skipped: duplicatesSkipped,
+      message: reviewQuestions.length === count
+        ? `${reviewQuestions.length} AI question(s) added to your temporary review queue. They will be saved to MySQL only when approved.`
+        : `${reviewQuestions.length} of ${count} requested AI question(s) validated and added to your temporary review queue.`,
+      questions: reviewQuestions
+    });
+  } catch (error) {
+    if (error?.name === "AbortError") {
+      return res.status(504).json({ message: "Ollama took too long to respond. Try again." });
+    }
+    if (error?.cause?.code === "ECONNREFUSED" || error?.code === "ECONNREFUSED") {
+      return res.status(503).json({ message: "Ollama is not running. Start Ollama and try again." });
+    }
+    console.error("AI question generation error:", error);
+    return res.status(500).json({ message: "Unable to generate AI questions right now. Check the backend terminal for details." });
+  }
+});
+
+
+// Approved AI questions are inserted directly into the main question bank.
+// Unapproved questions remain only in the admin browser's sessionStorage queue.
+app.post("/api/admin/ai/approve-questions", authenticateToken, requireAdmin, async (req, res) => {
+  const questions = Array.isArray(req.body?.questions) ? req.body.questions : [];
+  if (!questions.length || questions.length > 100) {
+    return res.status(400).json({ message: "Provide between 1 and 100 questions to approve." });
+  }
+  const connection = await db.getConnection();
+  try {
+    await connection.beginTransaction();
+    const approved = [];
+    for (const item of questions) {
+      const clean = validateQuestionPayload(item);
+      const topicId = Number(item.topic_id);
+      if (!Number.isInteger(topicId) || topicId < 1) throw new Error("A valid topic is required for every question.");
+      const difficulty = String(item.difficulty || "medium").toLowerCase();
+      if (!["easy", "medium", "hard"].includes(difficulty)) throw new Error("Invalid question difficulty.");
+      const [topics] = await connection.execute("SELECT id FROM quiz_topics WHERE id = ? LIMIT 1", [topicId]);
+      if (!topics.length) throw new Error("A question topic no longer exists.");
+      const [existing] = await connection.execute(
+        "SELECT id FROM quiz_questions WHERE topic_id = ? AND LOWER(question_text) = LOWER(?) LIMIT 1",
+        [topicId, clean.question]
+      );
+      if (existing.length) continue;
+      const [inserted] = await connection.execute(
+        `INSERT INTO quiz_questions
+          (topic_id, question_text, option_a, option_b, option_c, option_d,
+           correct_answer, difficulty, source, status)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'ai', 'approved')`,
+        [topicId, clean.question, ...clean.options, clean.answer, difficulty]
+      );
+      approved.push(inserted.insertId);
+    }
+    await connection.commit();
+    return res.json({ approved: approved.length, ids: approved, message: `${approved.length} question(s) approved and added to the question bank.` });
+  } catch (error) {
+    await connection.rollback();
+    return res.status(400).json({ message: error.message || "Failed to approve AI questions." });
+  } finally {
+    connection.release();
+  }
+});
+
+// Adaptive question selection: uses the learner's recent results for this exact topic.
+app.get("/api/adaptive-questions/:topicId", authenticateToken, async (req, res) => {
+  try {
+    const topicId = Number(req.params.topicId);
+    if (!Number.isInteger(topicId) || topicId <= 0) return res.status(400).json({ message: "Invalid topic ID." });
+    const [topics] = await db.execute(
+      `SELECT t.id, t.name AS topic_name, c.name AS category_name
+       FROM quiz_topics t JOIN quiz_categories c ON c.id = t.category_id WHERE t.id = ? LIMIT 1`, [topicId]
+    );
+    if (!topics.length) return res.status(404).json({ message: "Quiz topic not found." });
+    const displayCategory = `${topics[0].category_name} - ${topics[0].topic_name}`;
+    const [history] = await db.execute(
+      `SELECT percentage FROM quiz_results WHERE user_id = ? AND category = ? ORDER BY created_at DESC, id DESC LIMIT 5`,
+      [Number(req.user.id), displayCategory]
+    );
+    const average = history.length ? history.reduce((sum, row) => sum + Number(row.percentage || 0), 0) / history.length : null;
+    let target;
+    if (average === null) target = { easy: 3, medium: 5, hard: 2, level: "medium" };
+    else if (average < 40) target = { easy: 7, medium: 3, hard: 0, level: "easy" };
+    else if (average < 70) target = { easy: 3, medium: 5, hard: 2, level: "medium" };
+    else if (average < 85) target = { easy: 1, medium: 5, hard: 4, level: "challenging" };
+    else target = { easy: 0, medium: 3, hard: 7, level: "hard" };
+    const [rows] = await db.execute(
+      `SELECT id, topic_id, question_text, option_a, option_b, option_c, option_d, difficulty
+       FROM quiz_questions WHERE topic_id = ? AND status = 'approved' ORDER BY id`, [topicId]
+    );
+    const shuffle = (items) => [...items].sort(() => Math.random() - 0.5);
+    const buckets = { easy: [], medium: [], hard: [] };
+    for (const row of rows) buckets[buckets[row.difficulty] ? row.difficulty : "medium"].push(row);
+    let selected = [];
+    for (const level of ["easy", "medium", "hard"]) selected.push(...shuffle(buckets[level]).slice(0, target[level]));
+    if (selected.length < Math.min(10, rows.length)) {
+      const used = new Set(selected.map((q) => Number(q.id)));
+      selected.push(...shuffle(rows.filter((q) => !used.has(Number(q.id)))).slice(0, Math.min(10, rows.length) - selected.length));
+    }
+    selected = shuffle(selected).slice(0, 10);
+    return res.json({
+      questions: selected.map((q) => ({ id: q.id, topic_id: q.topic_id, question: q.question_text, options: [q.option_a, q.option_b, q.option_c, q.option_d], difficulty: q.difficulty || "medium" })),
+      adaptation: { level: target.level, previousAverage: average === null ? null : Number(average.toFixed(1)), attemptsConsidered: history.length }
+    });
+  } catch (error) {
+    console.error("Adaptive question selection error:", error);
+    return res.status(500).json({ message: "Unable to select adaptive quiz questions." });
   }
 });
 
@@ -2222,18 +2759,39 @@ app.get("/api/admin/questions/topic/:topicId", authenticateToken, requireAdmin, 
     const topicId = Number(req.params.topicId);
     if (!Number.isInteger(topicId) || topicId <= 0) return res.status(400).json({ message: "Invalid topic ID." });
     const [questions] = await db.execute(
-      `SELECT id, topic_id, question_text, option_a, option_b, option_c, option_d, correct_answer
-       FROM quiz_questions WHERE topic_id = ? ORDER BY id`, [topicId]
+      `SELECT id, topic_id, question_text, option_a, option_b, option_c, option_d, correct_answer, difficulty, source, status
+       FROM quiz_questions WHERE topic_id = ? AND status = 'approved' ORDER BY id`, [topicId]
     );
     return res.json(questions.map((q) => ({
       id: q.id, topic_id: q.topic_id, question: q.question_text,
       options: [q.option_a, q.option_b, q.option_c, q.option_d], answer: q.correct_answer,
+      difficulty: q.difficulty || "medium", source: q.source || "manual", status: q.status || "approved",
     })));
   } catch (error) {
     console.error("Fetch admin questions error:", error);
     return res.status(500).json({ message: "Failed to fetch question management content." });
   }
 });
+
+
+async function ensureQuestionWorkflowColumns() {
+  const [columns] = await db.execute(
+    `SELECT COLUMN_NAME
+     FROM INFORMATION_SCHEMA.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE()
+       AND TABLE_NAME = 'quiz_questions'
+       AND COLUMN_NAME IN ('source', 'status')`
+  );
+  const existing = new Set(columns.map((column) => column.COLUMN_NAME));
+  if (!existing.has("source")) {
+    await db.execute("ALTER TABLE quiz_questions ADD COLUMN source VARCHAR(20) NOT NULL DEFAULT 'manual'");
+    console.log("Added quiz_questions.source column.");
+  }
+  if (!existing.has("status")) {
+    await db.execute("ALTER TABLE quiz_questions ADD COLUMN status VARCHAR(20) NOT NULL DEFAULT 'approved'");
+    console.log("Added quiz_questions.status column. Existing questions remain approved.");
+  }
+}
 
 /* =========================================================
    START SERVER
@@ -2242,6 +2800,7 @@ app.get("/api/admin/questions/topic/:topicId", authenticateToken, requireAdmin, 
 async function startServer() {
   try {
     await testDatabase();
+    await ensureQuestionWorkflowColumns();
     app.listen(PORT, () => console.log(`QuizPro backend running on port ${PORT}`));
   } catch (error) {
     console.error("MySQL startup check failed. QuizPro backend will not start:", error.message);
