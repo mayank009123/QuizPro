@@ -30,8 +30,8 @@
   padding: 7px 12px;
   margin-bottom: 12px;
   border-radius: 8px;
-  background: #eeeaff;
-  color: #6847e8;
+  background: #f0faf8;
+  color: #0f766e;
   font-size: 11px;
   font-weight: 800;
   letter-spacing: 0.08em;
@@ -107,8 +107,8 @@
   align-items: center;
   justify-content: center;
   border-radius: 8px;
-  background: #eeeaff;
-  color: #6847e8;
+  background: #f0faf8;
+  color: #0f766e;
   font-size: 13px;
 }
 
@@ -330,7 +330,7 @@
 ========================================================= */
 
 .admin-results-page .admin-results-table tbody td:first-child {
-  color: #6847e8 !important;
+  color: #0f766e !important;
   font-weight: 700 !important;
 }
 
@@ -341,7 +341,7 @@
 
 .admin-results-page .admin-results-table td.score-cell {
   text-align: center !important;
-  color: #6847e8 !important;
+  color: #0f766e !important;
   font-weight: 800 !important;
 }
 
@@ -381,7 +381,7 @@
 ========================================================= */
 
 .admin-results-page .admin-results-table tbody tr:hover td {
-  background: #fafaff !important;
+  background: #fcfbf8 !important;
 }
 
 
@@ -434,11 +434,11 @@ td.admin-result-actions {
 
   box-sizing: border-box;
 
-  border: 1px solid #d9d1ff;
+  border: 1px solid #ccfbf1;
   border-radius: 7px;
 
-  background: #f2efff;
-  color: #6847e8;
+  background: #f0faf8;
+  color: #0f766e;
 
   font-size: 12px;
   font-weight: 700;
@@ -452,7 +452,7 @@ td.admin-result-actions {
 .admin-results-table
 .history-details-btn:hover {
 
-  background: #6847e8;
+  background: #0f766e;
   color: #ffffff;
 }
 
@@ -531,7 +531,7 @@ td.admin-result-actions {
   align-items: center;
   justify-content: center;
 
-  color: #6847e8;
+  color: #0f766e;
   font-size: 15px;
   font-weight: 700;
 }
@@ -596,7 +596,7 @@ html.dark-mode
 .admin-results-page
 .admin-results-table
 .score-cell {
-  color: #a695ff !important;
+  color: #5eead4 !important;
 }
 
 html.dark-mode
@@ -671,7 +671,7 @@ html.dark-mode
   right: -48px;
   bottom: -62px;
   border-radius: 50%;
-  background: rgba(104, 71, 232, 0.09);
+  background: rgba(15, 118, 110, 0.09);
   pointer-events: none;
 }
 
@@ -699,8 +699,8 @@ html.dark-mode
   align-items: center;
   justify-content: center;
   border-radius: 9px;
-  background: #eeeaff !important;
-  color: #6847e8 !important;
+  background: #f0faf8 !important;
+  color: #0f766e !important;
   font-size: 15px;
   font-weight: 850;
   line-height: 1;
@@ -713,7 +713,7 @@ html.dark-mode .admin-results-page .admin-results-count {
 }
 
 html.dark-mode .admin-results-page .admin-results-count::after {
-  background: rgba(118, 85, 238, 0.12);
+  background: rgba(15, 118, 110, 0.12);
 }
 
 html.dark-mode .admin-results-page .admin-results-count span {
@@ -721,8 +721,8 @@ html.dark-mode .admin-results-page .admin-results-count span {
 }
 
 html.dark-mode .admin-results-page .admin-results-count strong {
-  background: #e8e6ff !important;
-  color: #4d3bb8 !important;
+  background: #e6f4f1 !important;
+  color: #115e59 !important;
   border: 1px solid rgba(255, 255, 255, 0.18);
 }
 

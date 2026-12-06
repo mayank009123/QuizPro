@@ -99,10 +99,10 @@
 .admin-back-btn:hover {
   transform: translateY(-2px);
 
-  border-color: rgba(104, 71, 232, 0.25);
+  border-color: rgba(15, 118, 110, 0.25);
   color: var(--sq-primary);
 
-  box-shadow: 0 9px 22px rgba(104, 71, 232, 0.10);
+  box-shadow: 0 9px 22px rgba(15, 118, 110, 0.10);
 }
 
 
@@ -181,7 +181,7 @@
 
   border-radius: 50%;
 
-  background: rgba(104, 71, 232, 0.06);
+  background: rgba(15, 118, 110, 0.06);
 }
 
 .admin-results-count span {
@@ -402,7 +402,7 @@
 }
 
 .admin-role {
-  background: rgba(104, 71, 232, 0.11);
+  background: rgba(15, 118, 110, 0.11);
   color: var(--sq-primary);
 }
 
@@ -540,8 +540,8 @@ html.dark-mode .admin-back-btn {
 }
 
 html.dark-mode .admin-back-btn:hover {
-  border-color: rgba(155, 133, 255, 0.35);
-  color: #a18cff;
+  border-color: rgba(94, 234, 212, 0.35);
+  color: #5eead4;
 }
 
 html.dark-mode .admin-results-count,
@@ -553,7 +553,7 @@ html.dark-mode .admin-table-card {
 }
 
 html.dark-mode .admin-results-count::after {
-  background: rgba(118, 85, 238, 0.10);
+  background: rgba(15, 118, 110, 0.10);
 }
 
 html.dark-mode .admin-results-count span {
@@ -587,18 +587,18 @@ html.dark-mode .admin-table td:first-child {
 }
 
 html.dark-mode .admin-user-id-link {
-  background: rgba(118, 85, 238, 0.14);
-  color: #a18cff;
+  background: rgba(15, 118, 110, 0.14);
+  color: #5eead4;
 }
 
 html.dark-mode .admin-user-id-link:hover {
-  background: #7655ee;
+  background: #14b8a6;
   color: white;
 }
 
 html.dark-mode .admin-role {
-  background: rgba(118, 85, 238, 0.15);
-  color: #a18cff;
+  background: rgba(15, 118, 110, 0.15);
+  color: #5eead4;
 }
 
 html.dark-mode .user-role {
@@ -621,18 +621,18 @@ html.dark-mode .admin-empty p {
 }
 
 html.dark-mode .admin-empty::before {
-  background: rgba(118, 85, 238, 0.14);
+  background: rgba(15, 118, 110, 0.14);
 }
 
 html.dark-mode .admin-loading {
   background: #182235;
   border-color: #2a374c;
-  color: #a18cff;
+  color: #5eead4;
 }
 
 html.dark-mode .admin-loading::before {
-  border-color: rgba(118, 85, 238, 0.16);
-  border-top-color: #a18cff;
+  border-color: rgba(15, 118, 110, 0.16);
+  border-top-color: #5eead4;
 }
 
 
@@ -782,7 +782,7 @@ html.dark-mode body:has(.admin-page) {
 }
 .admin-table tbody tr { transition: background .18s ease; }
 .admin-table tbody tr:hover { background: #faf9ff; }
-.admin-user-id-link { color: #6847e8; font-weight: 750; }
+.admin-user-id-link { color: #0f766e; font-weight: 750; }
 
 html.dark-mode .admin-page { background: #111827; color: #f1f5f9; }
 html.dark-mode .admin-table-card,
