@@ -30,8 +30,8 @@
   padding: 7px 12px;
   margin-bottom: 12px;
   border-radius: 8px;
-  background: #f0faf8;
-  color: #0f766e;
+  background: #f3f7f6;
+  color: #1e6158;
   font-size: 11px;
   font-weight: 800;
   letter-spacing: 0.08em;
@@ -82,10 +82,12 @@
 ========================================================= */
 
 .admin-results-page .admin-results-toolbar {
+  width: 100%;
+  max-width: none;
+  margin: 0 0 18px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 18px;
 }
 
 .admin-results-page .admin-results-count {
@@ -107,8 +109,8 @@
   align-items: center;
   justify-content: center;
   border-radius: 8px;
-  background: #f0faf8;
-  color: #0f766e;
+  background: #f3f7f6;
+  color: #1e6158;
   font-size: 13px;
 }
 
@@ -330,7 +332,7 @@
 ========================================================= */
 
 .admin-results-page .admin-results-table tbody td:first-child {
-  color: #0f766e !important;
+  color: #1e6158 !important;
   font-weight: 700 !important;
 }
 
@@ -341,7 +343,7 @@
 
 .admin-results-page .admin-results-table td.score-cell {
   text-align: center !important;
-  color: #0f766e !important;
+  color: #1e6158 !important;
   font-weight: 800 !important;
 }
 
@@ -434,11 +436,11 @@ td.admin-result-actions {
 
   box-sizing: border-box;
 
-  border: 1px solid #ccfbf1;
+  border: 1px solid #dcebe7;
   border-radius: 7px;
 
-  background: #f0faf8;
-  color: #0f766e;
+  background: #f3f7f6;
+  color: #1e6158;
 
   font-size: 12px;
   font-weight: 700;
@@ -452,7 +454,7 @@ td.admin-result-actions {
 .admin-results-table
 .history-details-btn:hover {
 
-  background: #0f766e;
+  background: #1e6158;
   color: #ffffff;
 }
 
@@ -531,7 +533,7 @@ td.admin-result-actions {
   align-items: center;
   justify-content: center;
 
-  color: #0f766e;
+  color: #1e6158;
   font-size: 15px;
   font-weight: 700;
 }
@@ -596,7 +598,7 @@ html.dark-mode
 .admin-results-page
 .admin-results-table
 .score-cell {
-  color: #5eead4 !important;
+  color: #7eb8ae !important;
 }
 
 html.dark-mode
@@ -671,7 +673,7 @@ html.dark-mode
   right: -48px;
   bottom: -62px;
   border-radius: 50%;
-  background: rgba(15, 118, 110, 0.09);
+  background: rgba(30, 97, 88, 0.09);
   pointer-events: none;
 }
 
@@ -699,8 +701,8 @@ html.dark-mode
   align-items: center;
   justify-content: center;
   border-radius: 9px;
-  background: #f0faf8 !important;
-  color: #0f766e !important;
+  background: #f3f7f6 !important;
+  color: #1e6158 !important;
   font-size: 15px;
   font-weight: 850;
   line-height: 1;
@@ -713,7 +715,7 @@ html.dark-mode .admin-results-page .admin-results-count {
 }
 
 html.dark-mode .admin-results-page .admin-results-count::after {
-  background: rgba(15, 118, 110, 0.12);
+  background: rgba(30, 97, 88, 0.12);
 }
 
 html.dark-mode .admin-results-page .admin-results-count span {
@@ -721,8 +723,8 @@ html.dark-mode .admin-results-page .admin-results-count span {
 }
 
 html.dark-mode .admin-results-page .admin-results-count strong {
-  background: #e6f4f1 !important;
-  color: #115e59 !important;
+  background: #e9f1ef !important;
+  color: #174d46 !important;
   border: 1px solid rgba(255, 255, 255, 0.18);
 }
 

@@ -44,8 +44,8 @@
   padding: 5px 11px;
   margin-bottom: 12px;
   border-radius: 999px;
-  background: #f0faf8;
-  color: #0f766e;
+  background: #f3f7f6;
+  color: #1e6158;
   font-size: 11px;
   font-weight: 800;
   letter-spacing: .08em;
@@ -86,9 +86,9 @@
 }
 
 .admin-questions-page .admin-back-btn:hover {
-  border-color: #99f6e4;
+  border-color: #a7cfc7;
   background: #f8f6ff;
-  color: #0f766e;
+  color: #1e6158;
   transform: translateY(-1px);
 }
 
@@ -151,14 +151,14 @@
 }
 
 .question-manager-tabs button:hover {
-  color: #0f766e;
-  background: #f0faf8;
+  color: #1e6158;
+  background: #f3f7f6;
 }
 
 .question-manager-tabs button.active {
   color: #ffffff;
-  background: #0f766e;
-  box-shadow: 0 7px 18px rgba(15, 118, 110, .22);
+  background: #1e6158;
+  box-shadow: 0 7px 18px rgba(30, 97, 88, .22);
 }
 
 .question-manager-tabs button span {
@@ -232,20 +232,20 @@
   padding: 10px 17px;
   border: 0;
   border-radius: 11px;
-  background: #0f766e;
+  background: #1e6158;
   color: #ffffff;
   font-family: inherit;
   font-size: 13px;
   font-weight: 750;
   cursor: pointer;
-  box-shadow: 0 7px 17px rgba(15, 118, 110, .18);
+  box-shadow: 0 7px 17px rgba(30, 97, 88, .18);
   transition: .2s ease;
 }
 
 .admin-primary-btn:hover {
-  background: #0f766e;
+  background: #1e6158;
   transform: translateY(-2px);
-  box-shadow: 0 10px 22px rgba(15, 118, 110, .25);
+  box-shadow: 0 10px 22px rgba(30, 97, 88, .25);
 }
 
 .admin-primary-btn:active {
@@ -316,12 +316,12 @@
   right: -35px;
   bottom: -45px;
   border-radius: 50%;
-  background: rgba(15, 118, 110, .07);
+  background: rgba(30, 97, 88, .07);
   pointer-events: none;
 }
 
 .manager-card:hover {
-  border-color: #ccfbf1;
+  border-color: #dcebe7;
   transform: translateY(-3px);
   box-shadow: 0 12px 28px rgba(15, 23, 42, .07);
 }
@@ -334,7 +334,7 @@
   align-items: center;
   justify-content: center;
   border-radius: 14px;
-  background: #e6f4f1;
+  background: #e9f1ef;
   font-size: 21px;
 }
 
@@ -394,14 +394,14 @@
 }
 
 .manager-edit-btn {
-  border: 1px solid #ccfbf1;
+  border: 1px solid #dcebe7;
   background: #f5f2ff;
-  color: #0f766e;
+  color: #1e6158;
 }
 
 .manager-edit-btn:hover {
-  background: #e6f4f1;
-  border-color: #99f6e4;
+  background: #e9f1ef;
+  border-color: #a7cfc7;
   transform: translateY(-1px);
 }
 
@@ -475,8 +475,8 @@
 .question-filters input:focus,
 .question-form-group input:focus,
 .question-form-group textarea:focus {
-  border-color: #2dd4bf;
-  box-shadow: 0 0 0 3px rgba(15, 118, 110, .1);
+  border-color: #5ea397;
+  box-shadow: 0 0 0 3px rgba(30, 97, 88, .1);
 }
 
 .manager-select-row select:disabled,
@@ -507,7 +507,7 @@
 }
 
 .manager-list-item:hover {
-  border-color: #ccfbf1;
+  border-color: #dcebe7;
   background: #fcfbff;
   transform: translateX(2px);
   box-shadow: 0 8px 20px rgba(15, 23, 42, .05);
@@ -577,7 +577,7 @@
 }
 
 .admin-question-card:hover {
-  border-color: #ccfbf1;
+  border-color: #dcebe7;
   box-shadow: 0 10px 28px rgba(15, 23, 42, .06);
 }
 
@@ -598,8 +598,8 @@
   padding: 4px 10px;
   box-sizing: border-box;
   border-radius: 999px;
-  background: #e6f4f1;
-  color: #0f766e;
+  background: #e9f1ef;
+  color: #1e6158;
   font-size: 11px;
   font-weight: 850;
 }
@@ -753,8 +753,8 @@
 }
 
 .question-modal-close:hover {
-  background: #e6f4f1;
-  color: #0f766e;
+  background: #e9f1ef;
+  color: #1e6158;
   transform: rotate(3deg);
 }
 
@@ -792,7 +792,7 @@
 }
 
 .question-form-context strong {
-  color: #0f766e;
+  color: #1e6158;
 }
 
 .question-modal-actions {
@@ -812,7 +812,7 @@
 .admin-questions-page input:focus-visible,
 .admin-questions-page select:focus-visible,
 .admin-questions-page textarea:focus-visible {
-  outline: 3px solid rgba(15, 118, 110, .16);
+  outline: 3px solid rgba(30, 97, 88, .16);
   outline-offset: 2px;
 }
 
@@ -838,8 +838,8 @@ html.dark-mode .admin-questions-page .admin-page-header p {
 }
 
 html.dark-mode .admin-questions-page .admin-badge {
-  background: rgba(15, 118, 110, .16);
-  color: #5eead4;
+  background: rgba(30, 97, 88, .16);
+  color: #7eb8ae;
 }
 
 html.dark-mode .admin-questions-page .admin-back-btn {
@@ -850,8 +850,8 @@ html.dark-mode .admin-questions-page .admin-back-btn {
 
 html.dark-mode .admin-questions-page .admin-back-btn:hover {
   background: #202c42;
-  border-color: #115e59;
-  color: #5eead4;
+  border-color: #174d46;
+  color: #7eb8ae;
 }
 
 /* Tabs */
@@ -867,11 +867,11 @@ html.dark-mode .question-manager-tabs button {
 
 html.dark-mode .question-manager-tabs button:hover {
   background: #202c42;
-  color: #5eead4;
+  color: #7eb8ae;
 }
 
 html.dark-mode .question-manager-tabs button.active {
-  background: #14b8a6;
+  background: #2d7d72;
   color: #ffffff;
 }
 
@@ -929,12 +929,12 @@ html.dark-mode .manager-card:hover,
 html.dark-mode .manager-list-item:hover,
 html.dark-mode .admin-question-card:hover {
   background: #1c2940;
-  border-color: #115e59;
+  border-color: #174d46;
   box-shadow: 0 12px 28px rgba(0,0,0,.18);
 }
 
 html.dark-mode .manager-card-icon {
-  background: rgba(15, 118, 110,.15);
+  background: rgba(30, 97, 88,.15);
 }
 
 html.dark-mode .manager-card-content h3,
@@ -1032,8 +1032,8 @@ html.dark-mode .question-modal-close {
 }
 
 html.dark-mode .question-modal-close:hover {
-  background: rgba(15, 118, 110,.18);
-  color: #5eead4;
+  background: rgba(30, 97, 88,.18);
+  color: #7eb8ae;
 }
 
 html.dark-mode .question-form-context {
@@ -1042,7 +1042,7 @@ html.dark-mode .question-form-context {
 }
 
 html.dark-mode .question-form-context strong {
-  color: #5eead4;
+  color: #7eb8ae;
 }
 
 html.dark-mode .question-modal-actions {
@@ -1050,13 +1050,13 @@ html.dark-mode .question-modal-actions {
 }
 
 html.dark-mode .manager-edit-btn {
-  background: rgba(15, 118, 110,.12);
-  border-color: #115e59;
-  color: #5eead4;
+  background: rgba(30, 97, 88,.12);
+  border-color: #174d46;
+  color: #7eb8ae;
 }
 
 html.dark-mode .manager-edit-btn:hover {
-  background: rgba(15, 118, 110,.2);
+  background: rgba(30, 97, 88,.2);
 }
 
 html.dark-mode .manager-delete-btn {
@@ -1237,7 +1237,7 @@ html.dark-mode .manager-cancel-btn {
 .manager-list-item:hover,
 .admin-question-card:hover {
   transform: translateY(-2px);
-  border-color: #ccfbf1;
+  border-color: #dcebe7;
   box-shadow: 0 10px 24px rgba(15,23,42,.07);
 }
 .question-search input,
@@ -1251,7 +1251,7 @@ html.dark-mode .manager-list-item,
 html.dark-mode .admin-question-card { background: #111c2e; border-color: #2d3a50; }
 html.dark-mode .manager-card:hover,
 html.dark-mode .manager-list-item:hover,
-html.dark-mode .admin-question-card:hover { border-color: #0d9488; box-shadow: none; }
+html.dark-mode .admin-question-card:hover { border-color: #267368; box-shadow: none; }
 @media (max-width: 800px) {
   .admin-questions-page { margin-left: 76px !important; width: calc(100% - 76px) !important; padding: 28px 20px 44px !important; }
 }
